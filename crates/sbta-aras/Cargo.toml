@@ -1,0 +1,9 @@
+[package]
+name = "sbta-aras"
+version.workspace = true
+edition.workspace = true
+description = "SBTA V2 Aras Alive Kernel — Intelligence core (online weight formation, memory, attention, drives, intentions, paper twin)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

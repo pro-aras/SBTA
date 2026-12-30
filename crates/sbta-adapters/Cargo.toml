@@ -1,0 +1,13 @@
+[package]
+name = "sbta-adapters"
+version.workspace = true
+edition.workspace = true
+description = "SBTA V2 external adapters — Binance Spot Testnet read-only client + env-file secret loader"
+
+[dependencies]
+sbta-aras = { path = "../sbta-aras" }
+serde.workspace = true
+serde_json.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true

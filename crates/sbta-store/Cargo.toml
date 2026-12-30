@@ -1,0 +1,18 @@
+[package]
+name = "sbta-store"
+version.workspace = true
+edition.workspace = true
+description = "SBTA V2 SQLite WAL ledger store, 3-tier balance-flow reconciliation, Zakat Hawl engine, CSV/PDF exports, and encrypted backup vault"
+
+[dependencies]
+sbta-aras = { path = "../sbta-aras" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+crc32c.workspace = true

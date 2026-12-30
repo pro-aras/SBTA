@@ -1,0 +1,188 @@
+{
+  "checks_passed": 27,
+  "checks_total": 27,
+  "frames_captured": 42,
+  "video_built": true,
+  "video_bytes": 2142319,
+  "checks": [
+    {
+      "name": "cold_boot_health",
+      "pass": true,
+      "detail": "slabBytes=150979 (<4MB), crc=f18b15a8, rss=8.5MB (<32MB)"
+    },
+    {
+      "name": "dark_obsidian_palette",
+      "pass": true,
+      "detail": "luma=31.0 |G-B|=3.92"
+    },
+    {
+      "name": "zero_gap_8cards",
+      "pass": true,
+      "detail": "rows=[['portfolio:7', 'activity:5'], ['holdings:6', 'coins:6'], ['learning:6', 'trades:6'], ['statements:6', 'zakat:6']]"
+    },
+    {
+      "name": "dom_11class_purity_overview",
+      "pass": true,
+      "detail": "hits=[]"
+    },
+    {
+      "name": "strict_9_halal_coins",
+      "pass": true,
+      "detail": "coins=['BTC', 'PAXG', 'LINK', 'ETH', 'SOL', 'AVAX', 'LTC', 'ADA', 'NEAR']"
+    },
+    {
+      "name": "live_sse_ticks_and_state_preservation",
+      "pass": true,
+      "detail": "tickSeq 3->6, search='link'"
+    },
+    {
+      "name": "portfolio_hover_crosshair",
+      "pass": true,
+      "detail": "tooltip shown on pointermove"
+    },
+    {
+      "name": "pause_syncs_to_backend",
+      "pass": true,
+      "detail": "backend paused=True"
+    },
+    {
+      "name": "tier3_flow_resolution_atomic",
+      "pass": true,
+      "detail": "netCap 10000000000->9750000000, dom_cap=$9,750.00, dom_hero=$10,232.60, wf_close=$10,232.60, pnl_delta=0"
+    },
+    {
+      "name": "tier2_deposit_isolates_profit",
+      "pass": true,
+      "detail": "netCap after +$500 dep=10250000000, dom_cap=$10,250.00, dom_zk=$10,732.60, wf_close=$10,732.60, pnl_delta=0"
+    },
+    {
+      "name": "statement_csv_pdf_real_exports",
+      "pass": true,
+      "detail": "csv=701B (BOM ok), pdf=2610B (%PDF-1.4 ok)"
+    },
+    {
+      "name": "zakat_csv_pdf_exports",
+      "pass": true,
+      "detail": "zakat_csv=213B, zakat_pdf=2204B"
+    },
+    {
+      "name": "privacy_blur_active",
+      "pass": true,
+      "detail": "filter=blur(9px)"
+    },
+    {
+      "name": "light_mode_daylight_palette",
+      "pass": true,
+      "detail": "light_luma=238.6"
+    },
+    {
+      "name": "dom_11class_purity_light",
+      "pass": true,
+      "detail": "hits=[]"
+    },
+    {
+      "name": "dom_11class_purity_settings",
+      "pass": true,
+      "detail": "hits=[]"
+    },
+    {
+      "name": "venue_switch_syncs_ip_and_zakat",
+      "pass": true,
+      "detail": "ip_note='Monitored for Live API. You will receive an instant Telegram alert with your new IP if your address changes.'"
+    },
+    {
+      "name": "zero_gap_7cards_zakat_off",
+      "pass": true,
+      "detail": "rows=[['portfolio:7', 'activity:5'], ['holdings:6', 'coins:6'], ['learning:4', 'trades:4', 'statements:4']]"
+    },
+    {
+      "name": "steady_state_pre_backup_rss",
+      "pass": true,
+      "detail": "slab=1394320B (<4MB), rss=24.4MB (<48MB)"
+    },
+    {
+      "name": "backup_export_ok",
+      "pass": true,
+      "detail": "size=5243657B"
+    },
+    {
+      "name": "backup_fail_closed_and_roundtrip",
+      "pass": true,
+      "detail": "tamper=400, wrong_pw=400, mut=10750000000, rolled_back=10250000000 (expected 10250000000)"
+    },
+    {
+      "name": "width_no_overflow_1440",
+      "pass": true,
+      "detail": "width=1440px"
+    },
+    {
+      "name": "width_no_overflow_1280",
+      "pass": true,
+      "detail": "width=1280px"
+    },
+    {
+      "name": "width_no_overflow_1120",
+      "pass": true,
+      "detail": "width=1120px"
+    },
+    {
+      "name": "width_no_overflow_960",
+      "pass": true,
+      "detail": "width=960px"
+    },
+    {
+      "name": "concurrent_120_load_stability",
+      "pass": true,
+      "detail": "ok=120/120, slab=1482707B (<4MB), rss=76.8MB (<96MB post-4x-backup)"
+    },
+    {
+      "name": "restart_full_persistence",
+      "pass": true,
+      "detail": "netCap=10250000000, quarantined=False, restart_rss=11.5MB (<32MB)"
+    }
+  ],
+  "frames": [
+    "frame_001_overview_8cards_dark_1440.png",
+    "frame_002_coins_search_link_during_live_tick.png",
+    "frame_003_portfolio_expanded_1M.png",
+    "frame_004_portfolio_tf_1D.png",
+    "frame_005_portfolio_tf_1W.png",
+    "frame_006_portfolio_tf_3M.png",
+    "frame_007_portfolio_tf_ALL.png",
+    "frame_008_portfolio_tf_1M.png",
+    "frame_009_portfolio_hover_crosshair.png",
+    "frame_010_activity_expanded_all.png",
+    "frame_011_activity_filter_hold.png",
+    "frame_012_activity_filter_watch.png",
+    "frame_013_activity_filter_trade.png",
+    "frame_014_activity_filter_all.png",
+    "frame_015_toolbar_paused_state.png",
+    "frame_016_holdings_deep_BTC.png",
+    "frame_017_holdings_deep_PAXG.png",
+    "frame_018_coins_filter_holding.png",
+    "frame_019_coins_filter_watching.png",
+    "frame_020_coins_filter_all.png",
+    "frame_021_coins_search_empty.png",
+    "frame_022_coins_deep_SOL.png",
+    "frame_023_learning_expanded.png",
+    "frame_024_trades_expanded.png",
+    "frame_025_statements_expanded_pending_flow.png",
+    "frame_026_statements_after_flow_resolved.png",
+    "frame_027_statements_after_500_deposit.png",
+    "frame_028_statements_month_2026-11.png",
+    "frame_029_statements_month_2026-10.png",
+    "frame_030_statements_month_2026-12.png",
+    "frame_031_zakat_expanded_silver_lunar.png",
+    "frame_032_zakat_gold_lunar.png",
+    "frame_033_zakat_gold_solar.png",
+    "frame_034_toolbar_blur_hidden.png",
+    "frame_035_overview_light_1440.png",
+    "frame_036_settings_4cards_testnet.png",
+    "frame_037_settings_4cards_live.png",
+    "frame_038_overview_7cards_zakat_off.png",
+    "frame_039_overview_8cards_restored.png",
+    "frame_040_adaptive_width_1280.png",
+    "frame_041_adaptive_width_960.png",
+    "frame_042_after_daemon_restart_reload.png"
+  ]
+}

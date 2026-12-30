@@ -1,0 +1,16 @@
+/target/
+/data/
+/web/node_modules/
+/web/dist/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.slab
+*.slab.prev
+*.slab.tmp
+*.sbta-backup
+.env
+.env.*
+*.log
+reports/localhost-e2e-qa/frames/
+reports/localhost-e2e-qa/*.mp4

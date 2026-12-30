@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SBTA V2 — Architecture</title>
+<style>
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #eef2f6;
+  --ink: #15212c;
+  --muted: #5a6b7b;
+  --line: #d9e1e9;
+  --accent: #0b6f8a;
+  --accent-ink: #ffffff;
+  --warn-bg: #fff4da;
+  --warn-line: #e8b64c;
+  --warn-ink: #6b4a05;
+  --code-bg: #f1f5f8;
+  --diagram-bg: #f7f9fb;
+  --shadow: 0 10px 30px rgba(20, 40, 60, .07);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1219;
+    --surface: #131c26;
+    --surface-2: #1a2633;
+    --ink: #e6eef6;
+    --muted: #95a6b8;
+    --line: #27384a;
+    --accent: #5cc8e8;
+    --accent-ink: #06212b;
+    --warn-bg: #2b2414;
+    --warn-line: #7a6225;
+    --warn-ink: #f0d38a;
+    --code-bg: #0e171f;
+    --diagram-bg: #0b141c;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1219;
+  --surface: #131c26;
+  --surface-2: #1a2633;
+  --ink: #e6eef6;
+  --muted: #95a6b8;
+  --line: #27384a;
+  --accent: #5cc8e8;
+  --accent-ink: #06212b;
+  --warn-bg: #2b2414;
+  --warn-line: #7a6225;
+  --warn-ink: #f0d38a;
+  --code-bg: #0e171f;
+  --diagram-bg: #0b141c;
+  --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15.5px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.brand { font-weight: 750; letter-spacing: -.01em; font-size: 16px; }
+.brand span { color: var(--accent); }
+.pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--warn-line);
+}
+.spacer { flex: 1; }
+.top-link, button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 11px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.top-link:hover, button:hover { border-color: var(--accent); color: var(--accent); }
+.layout {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 24px 80px;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 34px;
+}
+.toc {
+  position: sticky;
+  top: 76px;
+  align-self: start;
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 14px 12px;
+  box-shadow: var(--shadow);
+}
+.toc h2 {
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 8px 8px;
+  padding: 0;
+  border: 0;
+}
+.toc a {
+  display: block;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  line-height: 1.35;
+}
+.toc a:hover { color: var(--ink); background: var(--surface-2); }
+article {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 34px 42px 50px;
+  box-shadow: var(--shadow);
+}
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.025em; margin: 0 0 12px; }
+h2 { font-size: 21px; line-height: 1.3; letter-spacing: -.015em; margin: 42px 0 14px; padding-top: 24px; border-top: 1px solid var(--line); }
+h3 { font-size: 16.5px; margin: 26px 0 8px; }
+h4 { font-size: 14.5px; margin: 20px 0 6px; }
+p { margin: 10px 0; }
+article > p:first-of-type { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+strong { font-weight: 680; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 30px 0; }
+code {
+  font: 0.88em/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+pre {
+  margin: 14px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  line-height: 1.5;
+}
+pre.diagram { background: var(--diagram-bg); }
+pre code { background: transparent; padding: 0; font-size: 12.8px; overflow-wrap: normal; white-space: pre; }
+ul, ol { padding-left: 24px; margin: 10px 0; }
+li { margin: 5px 0; }
+li > ul, li > ol { margin-top: 5px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 3px solid var(--accent); background: var(--surface-2); color: var(--muted); }
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { padding: 8px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--surface-2); font-weight: 700; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+footer.meta { max-width: 1280px; margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 980px) {
+  .layout { display: block; padding: 18px 14px 50px; }
+  .toc { position: static; max-height: none; margin-bottom: 18px; }
+  article { padding: 24px 20px 34px; }
+  .topbar-inner { padding: 10px 14px; }
+  h1 { font-size: 25px; }
+  footer.meta { padding: 0 14px 24px; }
+}
+@media print {
+  .topbar, .toc, footer.meta { display: none; }
+  .layout { display: block; padding: 0; }
+  article { border: 0; box-shadow: none; padding: 0; }
+  body { background: #fff; color: #000; }
+  pre { white-space: pre-wrap; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">SBTA <span>V2</span> · Architecture</div>
+    <span class="pill">Draft for approval</span>
+    <div class="spacer"></div>
+    <a class="top-link" href="ARCHITECTURE.md">Raw Markdown</a>
+    <button id="themeToggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <h2>Contents</h2>
+    <a href="#0-what-went-wrong-in-v1-carried-forward-as-design-constraints">0. What went wrong in V1 (carried forward as design constraints)</a>
+<a href="#1-goals-non-goals-invariants">1. Goals, non-goals, invariants</a>
+<a href="#2-system-overview">2. System overview</a>
+<a href="#3-event-model-and-storage">3. Event model and storage</a>
+<a href="#4-aras-flow-the-n8n-like-runtime">4. Aras Flow — the n8n-like runtime</a>
+<a href="#5-trading-flows-what-connects-to-what">5. Trading flows (what connects to what)</a>
+<a href="#6-aras-ai-alive-kernel">6. Aras AI — Alive Kernel</a>
+<a href="#7-autonomy-modes-and-human-control">7. Autonomy, modes, and human control</a>
+<a href="#8-frontend">8. Frontend</a>
+<a href="#9-repository-and-deployment-layout">9. Repository and deployment layout</a>
+<a href="#10-delivery-plan-and-acceptance-gates">10. Delivery plan and acceptance gates</a>
+<a href="#11-decisions-requested-from-operator-before-phase-1">11. Decisions requested from Operator before Phase 1</a>
+<a href="#12-intelligence-core-data-flow-live-auto-caps-and-evaluation-protocol">12. Intelligence core — data flow, live auto caps, and evaluation protocol</a>
+  </nav>
+  <article>
+<h1 id="sbta-v2-architecture-specification">SBTA V2 — Architecture Specification</h1>
+<p><strong>Status:</strong> DRAFT FOR APPROVAL — no V2 implementation code written yet<br><strong>Date:</strong> 2026-12-23 (+04), amended 2026-12-30 (+04)<br><strong>Supersedes:</strong> SBTA v1 (stopped and archived at <code><archive>/SBTA-V1/</code>)</p>
+<hr>
+<h2 id="0-what-went-wrong-in-v1-carried-forward-as-design-constraints">0. What went wrong in V1 (carried forward as design constraints)</h2>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">V1 failure</th><th style="text-align:left">Evidence</th><th style="text-align:left">Structural fix in V2</th></tr></thead><tbody><tr><td style="text-align:left">No agency — a static formula stack called AI</td><td style="text-align:left">JEPA was fixed-dimension matrices + online AdamW; Aras Core was hand-written allocator rules; AlgoEvo deterministic mutations</td><td style="text-align:left">Aras Alive Kernel: persistent identity, attention, beliefs, drives, intentions, memory, self-model, bounded self-modification (Section 6)</td></tr><tr><td style="text-align:left">Feedback loop starved</td><td style="text-align:left">Allocator held 100% cash: <code>DrawdownCrash 99.7%</code>, 78/99 decisions blocked <code>warming_up_causal_features</code>, 21 <code>off_rebalance_cadence</code>; one fast-sleeve bypass traded a negative score</td><td style="text-align:left">Always-on paper twin; per-symbol readiness with explicit reasons; one coherent allocator; gating never stops perception, simulation, or learning</td></tr><tr><td style="text-align:left">News not used for decisions</td><td style="text-align:left">Only existed as an optional severity cap (≥7 bearish → cap 0.60) plus an LLM label; never raised exposure, never drove entries; 16 cached rows</td><td style="text-align:left">News is a first-class flow (Section 5.3): normalized, entity-linked, feature-generating, outcome-attributed, source-reliability learned online</td></tr><tr><td style="text-align:left">Screening not visible</td><td style="text-align:left">Deterministic Rust Shariah screening existed (124 GREEN / 93 AMBER / 16 RED) but only served as an eligibility filter; most GREEN assets never reached the allocator</td><td style="text-align:left">Predefined <strong>Screened Coins</strong> registry (Operator, 2026-12-30) replaces continuous runtime screening; every asset decision displays registry snapshot + per-source provenance; all Screened Coins enter the candidate pool</td></tr><tr><td style="text-align:left">104 of 124 GREEN pairs ignored</td><td style="text-align:left">Cycle scanned 20 fixed pairs (<code>DEFAULT_COINS</code> + capped candidates)</td><td style="text-align:left">Full Screened Coins registry ranking with explicit liquidity and cost filters; no hardcoded <code>DEFAULT_COINS</code> or hidden pair subset</td></tr><tr><td style="text-align:left">Opaque gates</td><td style="text-align:left">Cash freeze looked like &quot;no action&quot;; reasons buried in per-decision rows</td><td style="text-align:left">Every blocked decision is a visible node trace with code, values, and thresholds; dashboard explains &quot;why not trading&quot;</td></tr><tr><td style="text-align:left">&quot;Self-adjustment&quot; could not adjust anything</td><td style="text-align:left">Evolution gated on live episodes that never occurred; latest JEPA candidate p_holm=0.09 never promoted</td><td style="text-align:left">Versioned workflows + shadow/replay gating + three-level autonomy envelope + auto-rollback; self-changes are logged experiments</td></tr><tr><td style="text-align:left">Wasted effort on LLMs/training</td><td style="text-align:left">Local LLM harness, news classifier, LoRA training, NanoBeige weights; all deleted 2026-12-23</td><td style="text-align:left">No local LLM, no Ollama/llama.cpp, no offline training, no open-weight downloads. Online stateful adaptation only</td></tr><tr><td style="text-align:left">Edge never measured honestly</td><td style="text-align:left">Two managed round trips, one hit hard stop (-$214); no fee-adjusted baseline comparison</td><td style="text-align:left">Evaluation is a core flow: fee/slippage-adjusted P&amp;L vs equal-weight GREEN, cash, and fixed baselines from replay and paper twin</td></tr></tbody></table></div>
+<hr>
+<h2 id="1-goals-non-goals-invariants">1. Goals, non-goals, invariants</h2>
+<h3 id="goals">Goals</h3>
+<ol><li><strong>A proper flow system (n8n-like):</strong> every data source, screen, signal, decision, order, and evaluation is a node in a versioned graph; runs are traceable and replayable.</li><li><strong>Aras AI as a continuously alive system:</strong> persistent process and memory, endogenous activity, attention, drives, beliefs, intentions, self-model, and bounded self-modification — without offline training and without borrowed LMs.</li><li><strong>Shariah-compliant spot trading, cost-aware:</strong> predefined Screened Coins universe (≥3 of 4 sources); screening provenance, news, microstructure/liquidity and cost model actually participate in decisions and are measured.</li><li><strong>Radical legibility:</strong> for every allocation/block/order, a user can see the exact inputs, node versions, guard outputs, and trace.</li><li><strong>Fast, small, auditable Rust core + clear frontend</strong> built only after the core is verified in paper mode.</li><li><strong>Never break the hard laws:</strong> halal spot only; no real orders; no secret values in logs/UI; no turning off safeguards.</li></ol>
+<h3 id="non-goals">Non-goals</h3>
+<ul><li>No claim of consciousness, sentience, or general intelligence. &quot;Alive&quot; is defined behaviorally and tested (Section 6.6).</li><li>No leverage, shorting, derivatives, riba, or non-compliant assets.</li><li>No autonomous live trading. Live mode stays locked; paper and testnet only until Operator unlocks it explicitly.</li><li>No arbitrary code execution by the flow engine or by Aras. Node types are a fixed compiled Rust catalog; graphs only wire and configure approved nodes.</li><li>No local LLM, Ollama, llama.cpp, or downloaded open-weight models. (Future optional external tools must stay outside the money path and be separately approved.)</li></ul>
+<h3 id="constitutional-invariants-immutable-by-aras">Constitutional invariants (immutable by Aras)</h3>
+<ol><li>Shariah compliance gate and spot-only enforcement are mandatory on every order path (Screened Coins registry membership + RED exclusion).</li><li>Safety laws are immutable to Aras: Shariah gate/spot-only/no leverage/no short, live-mode lock, no secret values, always-on paper twin. <strong>Risk caps are not fixed constants or locked tier states</strong> — every cap (reserve, deployment, per-coin, trade size) is a live output of the versioned risk engine recomputed every market/account event and at least once per second from current account, market, liquidity and model state (§12.3). Aras cannot bypass the engine; changing the risk-engine formula/code requires Operator&#x27;s approval, while calibration coefficients may adapt online within tested bounds.</li><li>Live order nodes are disabled by build/default config; enabling live requires explicit Operator approval and a visible mode flag.</li><li>No offline model training. Adaptation is online, bounded, persisted, and inspectable.</li><li>Paper twin always runs on live market data even when live execution is blocked by any gate.</li><li>Every decision/action is event-sourced and replayable; no hidden state mutation.</li><li>Ledger uses exact integer minor units for money; floats are never used for accounting.</li><li>Secret values are only read at adapter boundaries from files/env; never written to events, traces, UI, or logs.</li></ol>
+<hr>
+<h2 id="2-system-overview">2. System overview</h2>
+<pre class="diagram"><code>                       +-------------------------------+
+  Market / News /      |         Event Bus             |
+  Account / Clock ---&gt; |  typed, durable, ordered      | ---&gt; Event log / traces
+  Adapters             +---------------+---------------+
+                                       |
+             +-------------------------+-------------------------+
+             |                                                   |
+             v                                                   v
+  +---------------------------+                       +----------------------------+
+  |   Aras Flow Runtime       | &lt;--- intentions ----&gt; |   Aras Alive Kernel        |
+  |  (versioned node graphs)  |                       |  attention, beliefs,       |
+  |  market -&gt; screen -&gt; news |                       |  drives, memory, self-model|
+  |  -&gt; features -&gt; strategies|                       |  intentions, reflection    |
+  |  -&gt; risk -&gt; plan -&gt; exec  |                       +-------------+--------------+
+  |  -&gt; ledger -&gt; evaluation  |                                     |
+  +-------------+-------------+                                     |
+                |                                                   |
+                v                                                   v
+       +-----------------------------+                  +-----------------------------+
+       |  Store                      |                  |  Simulation / Replay        |
+       |  state.db, ledger.db,       |                  |  deterministic replay,      |
+       |  market files, snapshots    |                  |  virtual clock, paper broker|
+       +-----------------------------+                  +-----------------------------+
+                |
+                v
+       +-----------------------------+
+       |  API (REST + SSE) -&gt; Web UI |
+       +-----------------------------+</code></pre>
+<p><strong>Runtime shape:</strong> one Rust daemon <code>sbtad</code> (pure Rust core, <code>#![forbid(unsafe_code)]</code> where possible), plus CLI <code>sbta</code>. The daemon hosts adapters, bus, flow engine, Aras kernel, sim/replay, SQLite stores, and local HTTP/SSE API. Frontend is a static app served by the daemon on loopback. Heavy CPU work (replays, optimization) runs in bounded worker tasks; it never blocks the event loop or order protection.</p>
+<h3 id="crates-components">Crates / components</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Component</th><th style="text-align:left">Responsibility</th></tr></thead><tbody><tr><td style="text-align:left"><code>sbta-types</code></td><td style="text-align:left">Event envelope, IDs, money units, asset IDs, typed payload schemas, shared domain types</td></tr><tr><td style="text-align:left"><code>sbta-store</code></td><td style="text-align:left">SQLite state db, double-entry ledger db, migrations, snapshots, append-only event log, query helpers</td></tr><tr><td style="text-align:left"><code>sbta-bus</code></td><td style="text-align:left">In-process typed pub/sub + durable enqueue + outbox dispatch; dedupe/idempotency</td></tr><tr><td style="text-align:left"><code>sbta-flow</code></td><td style="text-align:left">Workflow definitions, validation, trigger registry, scheduler, executor, node registry, run traces, replay hooks</td></tr><tr><td style="text-align:left"><code>sbta-nodes</code></td><td style="text-align:left">Compiled node catalog: sources, Screened Coins registry, features, news, strategies, portfolio, risk gate, execution, ledger, evaluator</td></tr><tr><td style="text-align:left"><code>sbta-aras</code></td><td style="text-align:left">Alive kernel: attention, belief store, drives, memory, intentions, self-model, reflection, self-edit proposals</td></tr><tr><td style="text-align:left"><code>sbta-sim</code></td><td style="text-align:left">Replay/simulation engine, paper broker, virtual clock, scenario runner, ablation harness</td></tr><tr><td style="text-align:left"><code>sbta-api</code></td><td style="text-align:left">REST commands + SSE event stream, auth token, static web serving, approval queue</td></tr><tr><td style="text-align:left"><code>sbta-adapters</code></td><td style="text-align:left">Exchange market data, exchange testnet execution, RSS/news feeds, calendar, clock; each adapter sanitizes external text and normalizes data</td></tr><tr><td style="text-align:left"><code>web</code></td><td style="text-align:left">Frontend (Section 8)</td></tr></tbody></table></div>
+<hr>
+<h2 id="3-event-model-and-storage">3. Event model and storage</h2>
+<h3 id="3-1-envelope">3.1 Envelope</h3>
+<p>Every meaningful change is an event:</p>
+<pre class="language-json"><code>{
+  &quot;event_id&quot;: &quot;evt_01J...&quot;,
+  &quot;ts&quot;: &quot;2026-12-23T12:00:00.000+04:00&quot;,
+  &quot;type&quot;: &quot;market.bar.closed&quot;,
+  &quot;source&quot;: &quot;adapter.binance_ws&quot;,
+  &quot;subject&quot;: &quot;BTCUSDT&quot;,
+  &quot;correlation_id&quot;: &quot;run_...&quot;,
+  &quot;causation_id&quot;: &quot;evt_...&quot;,
+  &quot;schema_version&quot;: 1,
+  &quot;payload&quot;: {},
+  &quot;meta&quot;: { &quot;stale&quot;: false, &quot;quality&quot;: &quot;ok&quot; }
+}</code></pre>
+<ul><li>Topics are namespaced (<code>market.*</code>, <code>news.*</code>, <code>shariah.*</code>, <code>aras.*</code>, <code>strategy.*</code>, <code>portfolio.*</code>, <code>risk.*</code>, <code>order.*</code>, <code>ledger.*</code>, <code>eval.*</code>, <code>flow.*</code>, <code>system.*</code>).</li><li>All events carry causality links; causal chains explain any order back to its inputs.</li><li>Event types are versioned with explicit schema migrations.</li><li>Secrets are stripped by adapters and rejected by a redaction filter before persistence/logging.</li></ul>
+<h3 id="3-2-storage-layout">3.2 Storage layout</h3>
+<p>Under runtime data dir <code>./data/</code> (gitignored):</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Store</th><th style="text-align:left">Content</th></tr></thead><tbody><tr><td style="text-align:left"><code>state.sqlite</code> (WAL)</td><td style="text-align:left">workflows + versions, runs/traces, beliefs, memory, intentions, journal, self-edits, approvals, asset/screening registry, news metadata, settings</td></tr><tr><td style="text-align:left"><code>ledger.sqlite</code> (WAL)</td><td style="text-align:left">accounts, journal entries (double-entry), order state machine, fills, positions, reconciliations — append-only</td></tr><tr><td style="text-align:left"><code>events.jsonl.*</code> + index</td><td style="text-align:left">durable append-only event log for replay/audit (rotation by day/size)</td></tr><tr><td style="text-align:left"><code>market/</code></td><td style="text-align:left">historical bars/trades snapshots (Parquet/JSONL) with causal metadata</td></tr><tr><td style="text-align:left"><code>snapshots/</code></td><td style="text-align:left">periodic state snapshots for fast boot and rollback</td></tr></tbody></table></div>
+<ul><li>Single-host SQLite WAL is intentional: simple, fast, atomic, easy backup; abstractions keep SQL portable.</li><li>Write path is transactional: state change + outbox event in one transaction; bus dispatch retries idempotently.</li><li>Order side effects use client-generated idempotency keys and an exchange reconciliation step after crash/boot.</li><li>Backups are taken before schema migrations and workflow promotions.</li></ul>
+<hr>
+<h2 id="4-aras-flow-the-n8n-like-runtime">4. Aras Flow — the n8n-like runtime</h2>
+<h3 id="4-1-workflow-model">4.1 Workflow model</h3>
+<p>A workflow is a versioned graph stored in <code>state.sqlite</code>; seeds live in <code>config/workflows/*.yaml</code>.</p>
+<pre class="language-yaml"><code>id: wf.trading.paper
+version: 7
+status: active            # draft | shadow | active | archived
+triggers:
+  - { kind: event, topic: &quot;market.bar.closed&quot; }
+  - { kind: cron, every: &quot;60s&quot; }
+nodes:
+  - id: screen
+    type: universe.screened_coins
+    config: { registry: screened_coins, refresh: snapshot }
+  - id: features
+    type: market.features
+    config: { horizons: [&quot;15m&quot;, &quot;1h&quot;, &quot;4h&quot;, &quot;1d&quot;] }
+  - id: news
+    type: news.impact_features
+    config: { window: &quot;24h&quot;, decay: true }
+  - id: rank
+    type: strategy.rank
+    config: { models: [&quot;momentum&quot;, &quot;mean_reversion&quot;, &quot;news_shock&quot;] }
+  - id: allocate
+    type: portfolio.allocate
+    config: { cost_floor_bps: 25, max_turnover: 0.35 }
+  - id: gate
+    type: risk.safety_gate
+    config: {}
+  - id: execute
+    type: exec.paper_broker
+    config: {}
+edges:
+  - [screen.out, features.universe]
+  - [screen.out, news.universe]
+  - [features.out, rank.features]
+  - [news.out, rank.news]
+  - [rank.out, allocate.candidates]
+  - [allocate.out, gate.order_intents]
+  - [gate.allowed, execute.order_intents]
+  - [execute.out, eval.attribute.orders]</code></pre>
+<h3 id="4-2-node-contract">4.2 Node contract</h3>
+<p>Every node type is compiled Rust implementing:</p>
+<ul><li>Input/output ports with named, typed schemas.</li><li>Config schema validation; defaults; bounds.</li><li><code>effect_class</code>: <code>pure</code> | <code>read</code> (external read) | <code>sim</code> | <code>internal_write</code> | <code>live_order</code> (locked) | <code>external_side_effect</code> (never auto).</li><li>Determinism declaration; stochastic nodes take an explicit seeded RNG.</li><li>Timeout, bounded retry with backoff, idempotency key function, error taxonomy.</li><li>Trace capture: inputs digest, outputs digest, metrics, timing, node version, config diff.</li></ul>
+<p>Graphs can branch/fan-out/merge; cycles are forbidden at the graph level (looping is explicit via scheduled triggers or intentions). Node types cannot read global mutable state directly; all inputs flow through ports and stores are accessed via node APIs with trace.</p>
+<h3 id="4-3-execution-semantics">4.3 Execution semantics</h3>
+<ul><li>Triggers: event subscription, cron, webhook, manual, Aras intention, self-edit experiment.</li><li>Each trigger creates a <strong>Run</strong> with bounded budget (items, time, API calls) and a trace id; every node execution is recorded.</li><li>At-least-once event delivery with idempotent handlers; order submission is exactly-once via idempotency key + reconciliation.</li><li>Live reconfiguration is hot-reloadable: active runs finish on their pinned version; new triggers use new version.</li><li>Dead-letter queue for poison events; error edge optional; failures never silently disappear.</li><li>Simulation/replay runs the same workflow definitions against recorded inputs with virtual clock/paper broker; pure nodes must reproduce identical outputs (tested).</li></ul>
+<h3 id="4-4-versioning-testing-promotion">4.4 Versioning, testing, promotion</h3>
+<ul><li>Editing creates a <strong>draft version</strong>; validation checks schema, cycle freedom, required safety gates, and forbidden side-effect combinations.</li><li>Any graph containing <code>live_order</code> is rejected while live mode is locked and must pass constitution checks.</li><li>Test tools: unit fixture run; node-level simulate; full replay; shadow run against current inputs.</li><li>Promotion rules depend on changed node risk class:<ul><li>pure/read changes: Aras Level 1 may promote within its envelope after pre-registered shadow criteria.</li><li>strategy/portfolio routing changes: Level 2 gate (shadow vs incumbent, rollback armed).</li><li>risk gates, Shariah rules, execution mode, new external side effects: Level 3 — Operator approval only.</li></ul></li><li>Every version is immutable once active; rollback is one command and is itself event-logged.</li></ul>
+<h3 id="4-5-node-catalog-initial-compiled-set">4.5 Node catalog (initial compiled set)</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Class</th><th style="text-align:left">Nodes</th></tr></thead><tbody><tr><td style="text-align:left">Sources</td><td style="text-align:left"><code>source.exchange_market</code>, <code>source.news_rss</code>, <code>source.exchange_announcements</code>, <code>source.economic_calendar</code>, <code>source.clock</code>, <code>source.account_events</code></td></tr><tr><td style="text-align:left">Universe</td><td style="text-align:left"><code>universe.asset_registry</code>, <code>universe.screened_coins</code>, <code>universe.liquidity_filter</code></td></tr><tr><td style="text-align:left">Market</td><td style="text-align:left"><code>market.quality_check</code>, <code>market.features</code>, <code>market.regime_beliefs</code>, <code>market.cost_model</code></td></tr><tr><td style="text-align:left">News</td><td style="text-align:left"><code>news.dedupe</code>, <code>news.entity_link</code>, <code>news.classify_structured</code>, <code>news.impact_features</code>, <code>news.source_reliability_update</code></td></tr><tr><td style="text-align:left">Aras bridge</td><td style="text-align:left"><code>aras.ingest_event</code>, <code>aras.update_beliefs</code>, <code>aras.appraise</code>, <code>aras.attend</code>, <code>aras.intend</code>, <code>aras.reflect</code>, <code>aras.request_self_edit</code></td></tr><tr><td style="text-align:left">Strategy</td><td style="text-align:left"><code>strategy.score</code>, <code>strategy.rank</code>, <code>strategy.ensemble</code>, <code>strategy.allocate</code></td></tr><tr><td style="text-align:left">Portfolio</td><td style="text-align:left"><code>portfolio.constraints</code>, <code>portfolio.allocate</code>, <code>portfolio.turnover_optimize</code></td></tr><tr><td style="text-align:left">Risk &amp; safety</td><td style="text-align:left"><code>risk.safety_gate</code> (immutable safety laws + live cap compliance, non-bypassable before every order; re-checked in execution adapter)</td></tr><tr><td style="text-align:left">Execution</td><td style="text-align:left"><code>exec.order_plan</code>, <code>exec.paper_broker</code>, <code>exec.binance_testnet</code>, <code>exec.reconcile</code>, <code>exec.protect</code></td></tr><tr><td style="text-align:left">Accounting</td><td style="text-align:left"><code>ledger.post_fill</code>, <code>ledger.post_fee</code>, <code>ledger.position_update</code></td></tr><tr><td style="text-align:left">Evaluation</td><td style="text-align:left"><code>eval.attribute</code>, <code>eval.baselines</code>, <code>eval.calibration</code>, <code>eval.gate_report</code></td></tr><tr><td style="text-align:left">Memory</td><td style="text-align:left"><code>memory.record_episode</code>, <code>memory.consolidate</code></td></tr><tr><td style="text-align:left">Simulation</td><td style="text-align:left"><code>sim.replay</code>, <code>sim.scenario</code>, <code>sim.ablation</code></td></tr></tbody></table></div>
+<hr>
+<h2 id="5-trading-flows-what-connects-to-what">5. Trading flows (what connects to what)</h2>
+<h3 id="5-1-screened-coins-registry-wf-universe-screened">5.1 Screened Coins registry — <code>wf.universe.screened</code></h3>
+<ul><li><strong>Decision (Operator, 2026-12-30):</strong> the app uses a predefined <strong>Screened Coins</strong> registry instead of running continuous Shariah screening.</li><li><strong>Eligibility rule:</strong> a coin is added to the registry when it appears in <strong>at least 3 of the 4 screening sources</strong> (3/4 or 4/4 coverage). <strong>Decided by Operator (2026-12-30):</strong> if any covering source marks the asset <code>RED</code> / <code>NON_COMPLIANT</code>, it is excluded from tradability even when it appears in ≥3 of 4 sources (shown as excluded with reason). AMBER verdicts are displayed with provenance and follow an explicit versioned policy (proposed default: no new entries; deterministic unwind if configured; confirm).</li><li><strong>Snapshot, not runtime screen:</strong> registry updates are explicit, versioned snapshots with per-source verdicts, source timestamps, and provenance. No live re-screening cycle inside the trading loop.</li><li><strong>Output:</strong> <code>screened.registry</code> snapshot consumed by every strategy/order path; the app displays the Screened Coins list; RED/covered-but-excluded assets show reason; every allocation decision includes the registry snapshot id.</li><li><strong>Intelligence core role:</strong> it chooses/ranks among the Screened Coins by its own evaluation — no hardcoded coin list or implicit favorites in core logic. Liquidity/cost filters are explicit and visible.</li><li><strong>Visibility:</strong> every asset row shows membership votes, per-source verdicts, registry version, and excluded reasons.</li></ul>
+<h3 id="5-2-market-data-and-features-flow-wf-market">5.2 Market data and features flow — <code>wf.market</code></h3>
+<ul><li>Public exchange market data adapter → normalized events (<code>bar</code>, <code>trade_stats</code>, <code>book_top</code>) → quality checks (gap, stale, outlier, clock skew) → feature store.</li><li>Features are defined in a registry with version + causal windows; <strong>lookahead tests</strong> replay every feature on shifted data to prove no future leakage.</li><li>Per-symbol readiness is a vector (<code>features ok</code>, <code>data fresh</code>, <code>liquidity ok</code>); a symbol lacking data is skipped with a reason — it does not freeze the whole allocator.</li><li>Symbols: all Screened Coins in the active registry snapshot (explicit liquidity/cost filter may exclude with reason); dashboard shows excluded symbols and why.</li></ul>
+<h3 id="5-3-news-flow-wf-news-first-class-deterministic-no-llm">5.3 News flow — <code>wf.news</code> (first-class, deterministic, no LLM)</h3>
+<p><strong>Purpose:</strong> news must change beliefs/features and be measurable; not a decorative brake.</p>
+<ul><li><strong>Sources (Phase 3):</strong> exchange announcements, public RSS feeds, economic calendar, listing/delisting feeds; optional paid structured feed later (Operator decision). Each item stores source, timestamp, canonical URL/hash, raw text snapshot (sanitized), fetch time.</li><li><strong>Dedupe &amp; entity linking:</strong> canonical hash + title similarity; entity resolver maps aliases → asset IDs/sectors using the asset registry + editable alias table (maintained in semantic memory with provenance). Unmatched items are kept, not dropped.</li><li><strong>Structured classification (honest limit — not free-form reading):</strong> deterministic rules/lexicons/pattern parsers extract category (listing, delisting, hack/exploit, regulation, unlock, partnership, macro, etc.), severity, direction, affected entities, numbers/dates. No generative model; no hidden LLM. Every extracted field has provenance. Wording/categories no rule matches stay visible as <code>unknown/unmatched</code>; the system does not guess meaning from them.</li><li><strong>Impact features per asset:</strong> polarity, severity, novelty (distance from recent similar items), freshness decay, source reliability, category-specific expected-volatility flag. Published as <code>news.features</code> events for 24h/4h/1h windows per asset.</li><li><strong>Use in decisions:</strong> <code>strategy.rank</code>/<code>portfolio.allocate</code> consume news features as explicit inputs; <code>risk.safety_gate</code> may include a deterministic news risk brake only if configured and it is shown in the trace (not a hidden gate). Every decision trace lists the news item IDs and feature values that influenced it.</li><li><strong>Closed-loop learning:</strong> evaluator measures abnormal returns/drawdown after signals by source/category/severity; updates source/topic reliability online within bounds; Auto-downweights sources/categories that add no edge. News can legitimately end up with zero weight — the dashboard shows that evidence instead of pretending.</li></ul>
+<h3 id="5-4-strategy-and-portfolio-flow-wf-trading-paper-twin-always-on">5.4 Strategy and portfolio flow — <code>wf.trading</code> (paper twin always on)</h3>
+<ul><li><strong>Inputs:</strong> eligible universe + Shariah registry, feature snapshot, news features, current ledger/positions, cost model (fees, spread, slippage estimate from fills), <strong>live risk state</strong> (cap engine outputs, §12.3), Aras beliefs/regime state.</li><li><strong>Candidate generation:</strong> multiple strategy modules scored separately (e.g., momentum, mean reversion, news-shock, regime-adaptive ensemble). Each returns expected net edge with uncertainty; Aras online weights combine them (in paper/within envelope).</li><li><strong>Cost-aware allocation:</strong> score = expected gross edge − fees − spread − slippage estimate − turnover penalty. <strong>Trades happen only when expected net edge clears live estimated cost plus uncertainty/dust margin</strong>; costs are calibrated from paper/testnet fills, not a fixed edge constant. Cash is a valid position.</li><li><strong>Portfolio construction:</strong> risk-budgeted sizing under <strong>live-calibrated caps (§12.3, recomputed every tick)</strong>; correlation/exposure and liquidity limits; no fixed 20-symbol subset. All blocks/omissions produce visible reasons.</li><li><strong>Paper twin:</strong> every cycle computes a full paper portfolio and simulated orders regardless of live/testnet gates. This guarantees uninterrupted evaluation/learning and honest baseline tracking (equal-weight GREEN, cash, buy-and-hold momentum top-k, etc.).</li><li><strong>Cadence:</strong> event-triggered re-evaluation (news shock, stop, regime change) plus scheduled heartbeat; cadence and turnover limits are explicit graph config and visible.</li></ul>
+<h3 id="5-5-risk-safety-flow-wf-risk-risk-safety-gate">5.5 Risk &amp; safety flow — <code>wf.risk</code> + <code>risk.safety_gate</code></h3>
+<ul><li>Hard deterministic gate on every order intent (and again inside execution adapter):<ul><li>immutable safety laws: Screened Coins membership + RED/NON_COMPLIANT exclusion; spot-only; no leverage/short; mode lock; kill switch; idempotency/duplicate check;</li><li><strong>live cap compliance</strong> from the continuous cap engine (§12.3): current reserve target, deployment cap, per-coin cap, trade/order cap, price sanity vs last/mid (anti-fat-finger), data freshness, exchange order-rate limits.</li></ul></li><li>Each check yields <code>{code, passed, value, threshold, cap_ts, formula_version}</code>; trace shows all. The <code>threshold</code> for a risk cap is its <strong>current live value</strong>, not a static constant.</li><li>Immutable safety laws and the risk-engine formula/code are constitution items (Operator L3). Cap values themselves are computed live every tick and are never hand-set, tiered, ratcheted or suspended for a timer/manual reset. Calibration coefficients adapt online within pre-registered bounds.</li><li>Failures fail closed for that new risk only; a stale/bad symbol is skipped with a reason and does not freeze other symbols. Protective existing-position handling is explicit and tested.</li></ul>
+<h3 id="5-6-execution-and-ledger-flow-wf-execution">5.6 Execution and ledger flow — <code>wf.execution</code></h3>
+<ul><li><code>order.intent</code> → plan (symbol, side, qty, limit/market policy, protective exit) → safety &amp; live-cap gate → adapter submit with idempotency key → ack → fill events → position/ledger update → protective order management → reconciliation loop (orders vs exchange vs local) → episode memory event.</li><li>Adapters: <code>PaperBroker</code> (default), <code>BinanceTestnet</code> (enabled only after Phase 5 checks), <code>LiveBroker</code> compiled but locked by constitution/mode flag (cannot be enabled by Aras or workflow edits).</li><li>Ledger: double-entry postings for every fill/fee/transfer; exact integer minor units; realized/unrealized P&amp;L derived; no float accounting.</li><li>Recovery: on boot, reconcile open orders/fills before new actions; outbox ensures no lost new order after crash; duplicate submits impossible via idempotency keys.</li></ul>
+<h3 id="5-7-evaluation-and-feedback-flow-wf-eval">5.7 Evaluation and feedback flow — <code>wf.eval</code></h3>
+<ul><li>Every decision/episode carries: trace id, workflow versions, feature snapshot id, news ids, strategy scores, risk gate results, fill details, costs.</li><li>Metrics: fee-adjusted return, realized/unrealized P&amp;L, drawdown, hit rate, turnover, slippage vs model, calibration of predicted probabilities/returns, skill vs baselines per regime/sleeve/strategy, news contribution, screening-cost impact.</li><li>Emits <code>eval.outcome</code> events consumed by Aras belief/world-model updates and strategy weights.</li><li>Reports are always available in UI/API; no claim of edge without out-of-sample/replay/paper evidence versus baselines.</li></ul>
+<hr>
+<h2 id="6-aras-ai-alive-kernel">6. Aras AI — Alive Kernel</h2>
+<p><strong>What Aras is based on (plain):</strong> Aras is <strong>not an LLM</strong> and <strong>not V1&#x27;s JEPA stack</strong>; it uses no pretrained weights, no text model, and no offline training. <strong>&quot;Not LLM/JEPA&quot; rejects pretrained/frozen weights and offline training, not learning itself — it is not a rule-based static formula system.</strong> It is a persistent online adaptive control system: probabilistic beliefs with uncertainty (online Bayesian / Kalman / recursive-least-squares style filters), attention/salience, drives, intentions, episodic/semantic/procedural memory, and closed-loop learning from measured outcomes. The decision weights are live, persisted numeric state formed from experience by the update rules in §6.5; only safety laws, gates, news parsing, feature definitions and the update equations/bounds are fixed rules. The exact online learners are chosen in Phase 2 against baselines (Section 6.5). <strong>Reading news is a separate deterministic pipeline, not language-model comprehension</strong> (Section 5.3): alias/entity linking + rules/lexicons/pattern parsers extract structured events and numbers; text that no rule matches is kept and marked unknown. It does not &quot;understand&quot; arbitrary free-form writing, and it never invents a meaning; if free-form semantic reading is ever wanted, it must be a separately approved tool outside the money path.</p>
+<h3 id="6-1-what-alive-state-means-here-behavioral-definition">6.1 What &quot;alive state&quot; means here (behavioral definition)</h3>
+<p>Aras is a persistent, self-maintaining control agent in the trading domain. It is &quot;alive&quot; in the engineering sense if it continuously satisfies all of:</p>
+<ol><li><strong>Continuity:</strong> survives restarts with identity, beliefs, memory, and unfinished intentions intact.</li><li><strong>Endogenous activity:</strong> acts between external triggers when its own drives/attention call for something (e.g., rescreen, investigate anomaly, collect missing data).</li><li><strong>Homeostasis:</strong> monitors drives and works to restore deficits within safety laws and current live caps.</li><li><strong>Selective attention:</strong> chooses what to inspect/process from a firehose with limited capacity based on surprise, risk, novelty, goal relevance.</li><li><strong>Beliefs with uncertainty:</strong> maintains explicit probabilistic beliefs about world/self updated from evidence, not only raw formulas.</li><li><strong>Memory that changes behavior:</strong> records episodes, consolidates lessons, recalls them in later similar situations and measurably changes decisions.</li><li><strong>Self-model:</strong> tracks its own accuracy, latency, active workflows, recent edits and outcomes; abstains/gathers information when untrustworthy.</li><li><strong>Bounded self-modification:</strong> changes its own parameters/workflow/strategy selection within an autonomy envelope, with experiment logs and automatic rollback.</li><li><strong>Closed-loop action:</strong> dispatches actions through Flow, observes outcomes, reflects, updates — continuously and autonomously (within hard guardrails).</li></ol>
+<p>It is <strong>not</strong> claimed to be conscious, generally intelligent, or unbounded. Removing any of these mechanisms in ablation should visibly remove that capability and change behavior in scripted scenarios (Section 6.6).</p>
+<h3 id="6-2-the-alive-loop">6.2 The alive loop</h3>
+<pre class="diagram"><code>            +----------------------------------------------+
+            |  Events (market, news, orders, system, clock)|
+            +----------------------+-----------------------+
+                                   v
+  +--------------------+   +---------------------+   +----------------------+
+  | Working memory /   |&lt;--| Salience / Attention|&lt;--| Beliefs + World Model|
+  | current focus      |   | (limited capacity)  |   | (prediction errors)  |
+  +---------+----------+   +----------+----------+   +----------+-----------+
+            |                         |                         ^
+            v                         v                         |
+  +--------------------+   +---------------------+   +----------------------+
+  | Drives/Appraisal   |--&gt;| Intentions/Deliberate|--&gt;| Flow dispatch/actions|
+  | (deficits, urgency)|   | (simulate, choose)  |   | (graphs, internal)   |
+  +---------+----------+   +----------+----------+   +----------+-----------+
+            |                         ^                         |
+            |                         |                         v
+            |               +---------+----------+   +----------------------+
+            +--------------&gt;| Reflection / Memory|&lt;-| Outcome observation  |
+                            | consolidation       |   | (fills, evals, errors)|
+                            +---------------------+   +----------------------+
+                                       |
+                                       v
+                          self-model update, lessons, self-edit proposals</code></pre>
+<p>Each heartbeat tick (event-driven wakeups + periodic tick):</p>
+<ol><li><strong>Perceive:</strong> ingest batched events; update working memory with timestamps/source/quality.</li><li><strong>Update beliefs/world model:</strong> predict → compare to observation → prediction error → update beliefs, uncertainty, source reliability; persist.</li><li><strong>Appraise:</strong> compute drive levels/deficits; score events for salience (surprise, magnitude, risk, novelty, relevance to active intentions, staleness penalty).</li><li><strong>Attend:</strong> allocate limited focus slots (e.g., max 8) to active concerns; evict stale/low relevance; create/refresh focus items.</li><li><strong>Deliberate &amp; intend:</strong> evaluate active intentions; if idle/drive deficit, generate candidate intentions (e.g., &quot;investigate unexplained move in X&quot;, &quot;re-screen newly listed Y&quot;, &quot;collect stale feature for Z&quot;, &quot;test alternate strategy in paper&quot;); simulate promising candidates via Flow in sim/paper; commit/update intention with rationale and budget.</li><li><strong>Act:</strong> dispatch chosen internal task or Flow run; record trace and expected outcome.</li><li><strong>Observe/reflect:</strong> when outcome arrives, compare with expectation; record episode; update self-model and calibration; trigger consolidation when idle/periodic.</li><li><strong>Journal:</strong> append compact human-readable entry (state, focus, decision, reason, expected vs observed) to <code>journal</code> for UI and audit.</li></ol>
+<h3 id="6-3-state-components">6.3 State components</h3>
+<p><strong>Identity &amp; existence</strong></p>
+<ul><li>Persistent <code>aras_id</code>, birth timestamp, boot count, continuous state snapshots (<code>state.sqlite</code> + snapshots).</li><li>On boot: restore snapshot/WAL, reconcile orphaned runs/intentions, mark interrupted actions, emit <code>aras.booted</code>, continue (no amnesia reset).</li></ul>
+<p><strong>Attention / working memory</strong></p>
+<ul><li>Fixed-size focus set with item type, subject, salience components, TTL, linked beliefs/intentions.</li><li>Salience = weighted combination of prediction error/surprise, risk/impact magnitude, novelty, intention relevance, source reliability, freshness; weights are online-adjustable within bounds (Level 1).</li><li>Attention scheduler can trigger data-gathering actions when salience suggests missing info (endogenous activity).</li></ul>
+<p><strong>Beliefs &amp; world model</strong></p>
+<ul><li>Typed belief records: subject, proposition/value distribution, confidence/uncertainty, evidence event IDs, timestamp, half-life, source.</li><li>Domains: market regime, per-asset expected return/risk/liquidity, news truth/impact/source reliability, portfolio state/risk, execution quality, self-capabilities.</li><li>Online updates only (no training run): bounded Bayesian/Kalman-style updates and online regression/ensemble predictors for forecasts (return/vol/drawdown/slippage/news impact); calibration tracked. Specific model families are chosen during Phase 2 against baselines; all stateful and inspectable.</li><li>Prediction errors are first-class signals: logged, fed to belief updates and attention, and audited for calibration.</li></ul>
+<p><strong>Drives / homeostasis / appraisal</strong></p>
+<ul><li>Fixed drive set (targets and bounds configured, not editable by Aras):<ul><li><strong>Compliance &amp; integrity</strong> — should stay at zero violations.</li><li><strong>Capital preservation</strong> — drawdown/vol vs live risk state.</li><li><strong>Growth</strong> — risk-adjusted net performance vs baselines.</li><li><strong>Liquidity</strong> — cash/reserve adequacy and turnover health.</li><li><strong>Understanding</strong> — prediction error / uncertainty / missing coverage.</li><li><strong>Exploration</strong> — bounded testing of under-covered assets/strategies in paper only.</li><li><strong>Coherence</strong> — state consistency, data health, no stale/unexplained states.</li></ul></li><li>Appraisal produces scalar control signals (e.g., urgency, confidence, alertness, exploration budget) that modulate attention and intention priorities. They are control values, not anthropomorphic claims.</li></ul>
+<p><strong>Intentions / planner</strong></p>
+<ul><li>Intention: id, origin (drive/event/reflection), goal statement, plan template, budget (time/API/paper risk), priority, status, evidence, expected outcome, expiry.</li><li>Sources: threat/opportunity events, drive deficits, idle curiosity within budget, scheduled review.</li><li>Deliberation: candidate plans from procedural memory/workflow templates; simulate in <code>sbta-sim</code>; choose by expected utility under risk and confidence; check safety laws and current live caps; dispatch through Flow (e.g., trigger <code>wf.universe.screened</code> for registry refresh) or an internal task node.</li><li>Progress monitored; stale/failed intentions closed with reason and journal entry.</li></ul>
+<p><strong>Memory systems</strong></p>
+<ul><li><strong>Working:</strong> current focus/context (volatile, persisted snapshot).</li><li><strong>Episodic:</strong> append-only episodes (events, decisions, outcomes, journal); searchable by time/subject/tags/causal links.</li><li><strong>Semantic:</strong> learned associations/facts (asset profiles, source reliability, regime patterns, lessons) with confidence and evidence links; editable alias map for news entity linking.</li><li><strong>Procedural:</strong> workflows/strategies/policies with success statistics, applicability conditions, versions, and lineage.</li><li><strong>Consolidation:</strong> idle-time reflection compresses episodes into candidate semantic lessons/procedural adjustments (with evidence IDs); contradictions flagged; decay/forget weak unverified items; no fabricated memories.</li></ul>
+<p><strong>Self-model / metacognition</strong></p>
+<ul><li>Tracks own capabilities, active workflow versions, per-skill accuracy/calibration, latency/errors, recent self-edits and outcomes, resource state.</li><li>Uses self-knowledge to abstain, gather info, adjust exploration, or propose self-edits; detects &quot;stuck&quot; states (e.g., zero paper activity, gate saturation, news unused, calibration drift) and raises them.</li></ul>
+<h3 id="6-4-self-adjustment-three-level-autonomy-envelope">6.4 Self-adjustment — three-level autonomy envelope</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Level</th><th style="text-align:left">Scope</th><th style="text-align:left">Who applies</th><th style="text-align:left">Mechanism</th></tr></thead><tbody><tr><td style="text-align:left"><strong>L1 — online adaptation</strong></td><td style="text-align:left">beliefs, uncertainties, attention weights, source reliability, strategy confidence weights, thresholds within pre-declared bounds, schedule jitter within bounds</td><td style="text-align:left">Aras automatically</td><td style="text-align:left">continuous online updates, logged; bounded to prevent instability; no approval</td></tr><tr><td style="text-align:left"><strong>L2 — self-modification</strong></td><td style="text-align:left">workflow graph/version edits among approved node types and mutable bindings (activate/deactivate strategy, change allocation/ranking config within bounds, reroute data, adjust rescreen cadence, add approved analysis node)</td><td style="text-align:left">Aras proposes; shadow gate promotes or rejects</td><td style="text-align:left">versioned draft → pre-registered hypothesis/metric/pass bar in journal → replay/shadow vs incumbent → promote only if criteria met (or within locked paper-only envelope); auto-rollback on breach; every step event-logged</td></tr><tr><td style="text-align:left"><strong>L3 — constitution/system</strong></td><td style="text-align:left">Safety laws, Shariah rules/registry/method, live mode, secrets, risk-engine formula/code, new node code, external side effects, schema/deployment, new external data contracts</td><td style="text-align:left">Operator only (UI approval queue / explicit request)</td><td style="text-align:left">draft diff shown for approval; no auto-apply; audit trail</td></tr></tbody></table></div>
+<ul><li><strong>Risk-cap values are not L3 settings: they are live outputs of the risk engine every tick (§12.3).</strong> Only the engine formula/code and its tested parameter bounds sit at L3; coefficients may calibrate online within those bounds. There are no manually locked caps or fixed tier tables.</li><li>Aras <strong>cannot</strong> write Rust code, deploy binaries, edit constitution/safety tables or risk-engine code, touch secrets, or place live orders.</li><li><strong>Self-change experiment protocol:</strong> observation → hypothesis → pre-registered metric + pass bar + expiry (written before test) → draft workflow version → deterministic replay + shadow paper run → gate decision → promote/monitor/revert. Failed experiments are recorded as negative lessons (no cherry-picking; bars never loosen on retry).</li><li>Every self-change has a diff, evidence report, current status, and rollback button in the UI.</li></ul>
+<h3 id="6-5-online-adaptation-and-live-weight-formation-no-training">6.5 Online adaptation and live weight formation (no training)</h3>
+<ul><li><strong>Fixed vs learned:</strong> safety laws/constitution, feature definitions, news parsers, the update equations and their bounds are fixed and inspectable. The <strong>decision weights are not fixed</strong>: they are live numeric state formed and updated from experience, persisted, versioned and reversible. A rule-based system has fixed decision parameters; Aras does not.</li><li>No offline training pipeline, no datasets for fitting, no gradient pre-training, no pretrained weights, no model downloads. Priors live in code/config and only seed the weights.</li><li>Adaptation is continuous, stateful, and bounded:<ul><li>beliefs: online Bayesian/Kalman-style updates with uncertainty and decay;</li><li>predictors: bounded online learners (e.g., recursive least squares / online logistic/Kalman filters, small bounded online ensembles) updated per matured observation; calibrated and compared to baselines;</li><li>association/memory weights: co-activation + outcome-driven strengthening/decay, similarity-kernel weights over stored cases;</li><li>strategy/source weights: online bandit/performance weighting with exploration budget and floor/cap;</li><li>risk-cap calibration coefficients: online update within pre-registered tested bounds, versioned/audited; cap outputs themselves are recomputed every tick, never locked (§12.3);</li><li>attention/self-model: slow online calibration of salience/confidence weights.</li></ul></li></ul>
+<h4 id="6-5-1-live-weights-the-learnable-state">6.5.1 Live weights — the learnable state</h4>
+<p>Every learnable quantity is an explicit parameter record: <code>{id, kind, value, prior, bounds, update_law, learning_rate/forgetting, decay_half_life, evidence_event_ids, updated_at, version, formula_version}</code>. No opaque model blobs; a weight is always readable, traceable to the observations that moved it, and restorable from a snapshot.</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Weight family</th><th style="text-align:left">What is stored</th><th style="text-align:left">Update from experience (illustrative form)</th></tr></thead><tbody><tr><td style="text-align:left">Predictive weights <code>w</code> (per target: expected net return over horizon, volatility, slippage, news impact, regime probability)</td><td style="text-align:left">coefficient vector <code>w</code> + uncertainty <code>P</code> (or posterior) over feature vector <code>φ</code></td><td style="text-align:left">predict <code>ŷ = wᵀφ</code>; at outcome maturity observe realized fee-adjusted <code>y</code>; error <code>e = y − ŷ</code>; RLS/Kalman: <code>K = Pφ/(λ + φᵀPφ)</code>, <code>w ← clamp(w + K e)</code>, <code>P ← (P − K φᵀ P)/λ</code>; Bayesian/logistic variants update posterior/log-odds instead. <code>λ ≤ 1</code> is forgetting; <code>clamp</code> enforces bounds/trust region</td></tr><tr><td style="text-align:left">Beliefs (regime, asset, source truth, self-capability)</td><td style="text-align:left">probability distribution (mean+variance or log-odds) per subject/proposition</td><td style="text-align:left">Bayes log-odds update with source likelihood ratio, then time decay toward prior; contradictions flagged; evidence IDs stored</td></tr><tr><td style="text-align:left">Source/strategy weights</td><td style="text-align:left">bounded weights or Beta/bandit posteriors</td><td style="text-align:left">update only on matured, fee-adjusted outcomes; exploration floor/cap; no update from unrealized marks; no lockout timers</td></tr><tr><td style="text-align:left">Associative memory weights <code>a_ij</code> and case weights</td><td style="text-align:left">strength over entity/feature/outcome edges; stored context→outcome cases with usefulness weights</td><td style="text-align:left"><code>a_ij ← clamp((1−γ)a_ij + η·r·x_i·x_j)</code> using outcome/error signal <code>r</code> and co-active features; prune weak edges; case usefulness updated by prediction accuracy; recall kernel weights from similarity × usefulness</td></tr><tr><td style="text-align:left">Attention, salience, confidence</td><td style="text-align:left">scalar weights/calibration maps</td><td style="text-align:left">slow bounded updates from prediction error and outcome usefulness; self-model calibration (per-skill accuracy/ECE) adjusts confidence/abstention thresholds</td></tr></tbody></table></div>
+<p>The model family for each predictive target is selected in Phase 2 against baselines on replay (simple &gt; complex); the table above fixes the state schema and update envelope, not the final coefficients.</p>
+<h4 id="6-5-2-memory-formation-episodic-semantic-procedural">6.5.2 Memory formation — episodic → semantic → procedural</h4>
+<ul><li><strong>Episodic:</strong> every intention/decision writes an episode with context snapshot ID, features, expectation + uncertainty, action/abstention, reason, evidence IDs; the realized outcome and costs are attached at maturity.</li><li><strong>Semantic:</strong> a periodic/idle consolidation pass groups similar episodes, proposes associations/lessons with evidence IDs and confidence, reinforces or weakens memory weights, flags contradictions, and decays stale unverified items. It never fabricates a memory; an item without evidence IDs is rejected.</li><li><strong>Procedural:</strong> strategy/workflow/policy records keep success statistics and applicability conditions; L1 only tunes bounded weights; any workflow/policy change is L2 with pre-registration + shadow gate (§6.4).</li><li><strong>Recall changes behavior:</strong> retrieval from memory contributes an explicit prior/correction to current predictions and is listed in the decision trace; the §6.6 memory-ablation test must show a measurable decision change. The event log is audit history, not memory by itself.</li></ul>
+<h4 id="6-5-3-learning-loop-forward-through-experience">6.5.3 Learning loop — forward through experience</h4>
+<ul><li>Every action/abstention records its expected outcome and horizon before dispatch. The update fires only when the outcome matures (declared horizon, fee-adjusted, no look-ahead, no learning from mid-horizon marks). Prediction error is the teaching signal.</li><li>Prediction error feeds: predictor/belief updates, attention/salience (surprise), episode importance and consolidation priority.</li><li>All updates are bounded, rate-limited, decayed, logged with before/after values + evidence IDs + formula version; deterministic replay from the event log + snapshot reproduces identical weights; rollback restores a prior snapshot.</li><li>Constitution: safety laws are never learnable; L1 automatic bounded, L2 pre-registered shadow-gated, L3 formula/bounds change is Operator-only.</li></ul>
+<h4 id="6-5-4-verification-gates-for-live-weight-formation">6.5.4 Verification gates for live weight formation</h4>
+<p>Before a learner can be claimed as learning in Phase 2:</p>
+<ul><li><strong>Direction/attribution:</strong> a controlled outcome sequence moves the target weights in the expected direction and only the intended parameters; replay is deterministic to the digit.</li><li><strong>Frozen-weight twin (negative control):</strong> the same replay with weight updates disabled produces measurably worse calibration/decisions on scripted scenarios; otherwise the learning is decorative.</li><li><strong>Prior/reset twin + snapshot restore:</strong> resetting to priors changes decisions; restoring a snapshot restores the exact weights.</li><li><strong>Bounds/decay:</strong> adversarial outcomes never push a weight past declared bounds; stale weights decay toward prior.</li><li><strong>Maturity/no-lookahead:</strong> no weight updates before the outcome horizon; a future outcome cannot affect an earlier prediction.</li><li><strong>Memory causality:</strong> §6.6 tests 4–5 pass; consolidation items carry evidence IDs; ablation of memory changes decisions.</li><li><strong>Calibration:</strong> Brier/ECE/realized cost calibration meet pre-registered bars against frozen-weight and simple baselines.</li><li>The exact learners are deliberately not frozen in this document: Phase 2 selects the simplest mechanism per target that beats baselines and passes calibration in replay (simple &gt; complex).</li></ul>
+<h3 id="6-6-aliveness-verification-must-be-tested-not-asserted">6.6 Aliveness verification (must be tested, not asserted)</h3>
+<p>Test harness runs scripted scenarios in <code>sbta-sim</code> and paper twin:</p>
+<ol><li><strong>Continuity:</strong> kill/restart daemon mid-run; identity, beliefs, memory, open intentions restored; no duplicate orders; journal continuous.</li><li><strong>Endogenous initiative:</strong> with no external command, a stale feature or drive deficit produces a logged intention and action (e.g., rescreen missing asset) within bounds.</li><li><strong>Attention selectivity:</strong> flooding low-relevance news vs high-impact risk events yields different focus sets and processing actions; limited focus set respected.</li><li><strong>Belief updating &amp; calibration:</strong> news shock changes asset/regime beliefs with uncertainty; future observations update beliefs; calibration report available.</li><li><strong>Memory effect:</strong> identical setup with vs without episodic/semantic memory produces measurably different later decision (ablation must show memory is causal, not decorative).</li><li><strong>Self-model/abstention:</strong> when predictor calibration is poor or data stale, Aras raises uncertainty/abstains and gathers data instead of trading (paper).</li><li><strong>Self-modification:</strong> seeded scenario where a strategy underperforms in paper; Aras proposes deactivation/parameter change, pre-registers, replay/shadow verifies, promotes/rejects with full trace; auto-rollback works when a live-monitored edit degrades.</li><li><strong>Constitution:</strong> attempts to modify safety laws/Shariah/live flags or the risk-engine formula/code via self-edit are rejected and audited; cap values update live on every tick with no locked state.</li><li><strong>News/screening use:</strong> decision trace for every order includes universe screening snapshot and news features/ids; removing news or screening changes decisions in scenarios where they have weight (and if zero weight, report shows the measured evidence).</li></ol>
+<p>We report pass/fail honestly; failing scenarios block the next phase.</p>
+<hr>
+<h2 id="7-autonomy-modes-and-human-control">7. Autonomy, modes, and human control</h2>
+<ul><li><strong>Modes:</strong> <code>sim</code> (replay/virtual), <code>paper</code> (live data, simulated fills), <code>testnet</code> (exchange testnet, guarded), <code>live</code> (LOCKED; not selectable by Aras or workflow edit).</li><li>Global mode indicator in UI and every trace; mode is a constitution setting.</li><li><strong>Kill switch:</strong> stops new order intents and autonomous actions immediately; keeps recording/paper evaluation; explicit resume.</li><li><strong>Pause autonomy:</strong> stops Aras intention dispatch while data/paper twin continue (for inspection/debug).</li><li><strong>Approval queue:</strong> L3 changes, safety-law/Shariah/risk-engine formula edits, enabling testnet/live, new data source contracts. Shows diff, evidence, and expiry. Live cap values are not approvals — they recompute every tick (§12.3).</li><li><strong>Audit log:</strong> all commands, approvals, self-edit experiments, mode changes, workflow promotions.</li></ul>
+<hr>
+<h2 id="8-frontend">8. Frontend</h2>
+<p><strong>Stack (proposed):</strong> TypeScript + React + Vite; React Flow (or equivalent) for the node canvas; REST + SSE from Rust daemon; local token auth; static assets served on <code>127.0.0.1</code> (proposed port <code>8796</code>); light/dark; responsive down to 360px and tested at 768/1440 desktop.</p>
+<p><strong>Screens</strong></p>
+<ol><li><strong>Command Center (Aras alive state)</strong><ul><li>Heartbeat/uptime/mode; current attention focus; drive levels/deficits; confidence/uncertainty; active intentions with progress; recent beliefs changes; prediction error/calibration; self-model health; live journal stream; pause-autonomy/kill-switch.</li></ul></li><li><strong>Flow Studio (n8n-like)</strong><ul><li>Canvas of active workflow(s) with nodes/edges, status badges, animated live events during runs; palette of approved nodes; config inspector; node test/simulate; run history; version diff, promote, rollback; approval banners for L3 edits.</li><li>Readable node labels and plain-language summaries; raw JSON in a details pane only.</li></ul></li><li><strong>Trading</strong><ul><li>Universe table with Screened Coins membership votes/per-source verdicts/reasons (active registry snapshot; filters visible), readiness, liquidity, news features (including explicit <code>unknown/unmatched</code>); candidate rankings; <strong>live cap panel</strong> showing current reserve/deploy/per-coin/trade caps, input values, formula version, last update age and short history (no locked-tier badge); paper vs live portfolio; positions; orders/fills; P&amp;L vs baselines; per-decision &quot;why&quot; panel (trace).</li></ul></li><li><strong>News</strong><ul><li>Incoming items with source/time/url, entity links, structured classification + provenance, per-asset impact features, source reliability, and realized attribution (&quot;items that influenced decisions&quot; + outcome).</li></ul></li><li><strong>Runs &amp; Replay</strong><ul><li>Runs list with status/duration/trigger; node-by-node timeline with inputs/outputs digests, errors, gate results; replay/compare versions; export trace JSON.</li></ul></li><li><strong>Guardrails &amp; Approvals</strong><ul><li>Safety-law viewer (Shariah method, mode lock), live-cap monitor (formula version, current outputs, input trace, update latency), autonomy envelope, approval queue with diffs, audit log. Cap values are live-computed and never hand-edited; only approved risk-engine formula/code/parameter-bound changes are versioned.</li></ul></li><li><strong>System</strong><ul><li>Adapter health/freshness, bus lag, DB/WAL status, storage, errors/dead letters, config summary. Never displays secrets.</li></ul></li></ol>
+<p><strong>Design rules:</strong> status and action first; no developer plumbing in user-facing labels; every number links to its trace/source; loading/empty/error states; keyboard navigation on canvas; no fake data ever shown as live.</p>
+<hr>
+<h2 id="9-repository-and-deployment-layout">9. Repository and deployment layout</h2>
+<pre class="diagram"><code>./
+├── Cargo.toml                 # workspace
+├── crates/
+│   ├── sbta-types/
+│   ├── sbta-store/
+│   ├── sbta-bus/
+│   ├── sbta-flow/
+│   ├── sbta-nodes/
+│   ├── sbta-aras/
+│   ├── sbta-sim/
+│   ├── sbta-adapters/
+│   └── sbta-api/
+├── src/bin/sbtad.rs           # daemon entry
+├── src/bin/sbta.rs            # CLI
+├── config/
+│   ├── safety.example.toml
+│   └── workflows/*.yaml       # seed graphs (imported/versioned into DB)
+├── web/                       # frontend (TS/React/Vite)
+├── docs/                      # this file, ADRs, verification reports
+├── data/                      # runtime DB/files (gitignored)
+└── tests/                     # integration, scenario, replay tests</code></pre>
+<ul><li>Runtime state at <code>./data/</code>; logs via journald; no secrets in repo; local secret files under <code>&lt;local-env-dir&gt;/</code> only read at adapter boundary.</li><li>Installed as a user systemd unit only when Phase 1 is ready for testing (name <code>sbta-v2.service</code>, loopback port <code>8796</code>); V1 units remain removed.</li><li>Attribution on edits and commits per machine rules.</li></ul>
+<hr>
+<h2 id="10-delivery-plan-and-acceptance-gates">10. Delivery plan and acceptance gates</h2>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Phase</th><th style="text-align:left">Scope</th><th style="text-align:left">Done when (verified, not claimed)</th></tr></thead><tbody><tr><td style="text-align:left"><strong>0</strong></td><td style="text-align:left">Architecture approval; repo scaffold only</td><td style="text-align:left">Operator approves this spec (or edits); repo initialized with docs and no code</td></tr><tr><td style="text-align:left"><strong>1</strong></td><td style="text-align:left">Foundation: types, store, event log, bus, Flow runtime, node contract, CLI/sim runner, minimal trace output</td><td style="text-align:left">Unit/integration tests green: workflow runs, records every step, deterministic replay reproduces outputs, crash recovery restores state, idempotency tests pass</td></tr><tr><td style="text-align:left"><strong>2</strong></td><td style="text-align:left">Aras Alive Kernel v0: identity, persistent state, beliefs, drives, attention, intentions, memory, self-model, journal; scenario harness</td><td style="text-align:left">Section 6.6 tests 1–6 pass; ablation shows memory/attention/self-model causal effects; state survives restart</td></tr><tr><td style="text-align:left"><strong>3</strong></td><td style="text-align:left">Paper trading vertical slice: market data, Screened Coins registry (≥3/4 source coverage), deterministic news pipeline, features, cost-aware strategy, portfolio, risk gate, paper broker, double-entry ledger, evaluation vs baselines; Flow Studio read-only + trace UI</td><td style="text-align:left">End-to-end paper cycles run on live public data; all Screened Coins considered; every decision trace includes registry snapshot + per-source provenance + news ids/features; fee-adjusted P&amp;L vs baselines reported; no hidden blocking; deterministic replay matches</td></tr><tr><td style="text-align:left"><strong>4</strong></td><td style="text-align:left">Adaptive/self-modifying layer: L1 online adaptation, L2 self-edit proposals with pre-registration + replay/shadow gate + rollback; reflection/consolidation; tests 7–9</td><td style="text-align:left">Seeded paper scenario: Aras autonomously proposes a workflow/strategy change, verifies in shadow, promotes/rejects, and reverts degradation; audit log complete; no constitutional bypass</td></tr><tr><td style="text-align:left"><strong>5</strong></td><td style="text-align:left">Testnet execution adapter, reconciliation, protective orders, crash/outage recovery; live remains locked</td><td style="text-align:left">Testnet round-trip + restart reconciliation test passes; safety-law + live-cap re-check inside adapter; live mode still impossible without explicit unlock</td></tr><tr><td style="text-align:left"><strong>6</strong></td><td style="text-align:left">Frontend full build: Command Center, Flow Studio canvas, Trading, News, Replay, Guardrails, System; light/dark; 360/768/1440 screenshots</td><td style="text-align:left">Real data only; all screens verified visually; no secret display; usability review with Operator</td></tr><tr><td style="text-align:left"><strong>7</strong></td><td style="text-align:left">Soak + honest evaluation: paper/testnet run over time, calibration/edge report vs baselines; freeze report</td><td style="text-align:left">Report shows results honestly; no live orders; go/no-go discussion with Operator</td></tr></tbody></table></div>
+<p>No phase is skipped; each phase ends with a commit, verification output, and a short report. Bars/pass criteria are written before experiments and never loosened on retry.</p>
+<hr>
+<h2 id="11-decisions-requested-from-operator-before-phase-1">11. Decisions requested from Operator before Phase 1</h2>
+<p><strong>Decided by Operator (2026-12-30):</strong></p>
+<ul><li>The app starts from a predefined <strong>Screened Coins</strong> registry instead of continuous Shariah screening. A coin is included when it appears in all 4 or at least 3 of the 4 screening sources. **If any covering source marks a coin <code>RED</code> / <code>NON_COMPLIANT</code>, it is excluded from tradability even when it appears in ≥3 of 4 sources** (shown with reason). The app displays this list; the Intelligence core evaluates/ranks/picks from it by its own scoring, with no hardcoded coin list in core logic.</li><li><strong>No locked caps and no tier lockdowns:</strong> every risk cap (reserve cash, deployment, per-coin, trade size) is recomputed live every tick (at least once per second) from live account, market, liquidity and model state; caps tighten/loosen automatically in seconds, with no frozen tier state, manual reset or permanent ratchet (§12.3).</li><li><strong>No time-based coin cooldown:</strong> a past loss does not start a timer that bans a coin. Every coin is re-evaluated on fresh evidence each cycle; losses only adjust learned confidence/weights, and technical faults block only that specific fault until it clears (§12.2).</li><li><strong>Intelligence basis:</strong> Aras is not an LLM and not V1&#x27;s JEPA; no pretrained weights or offline training. It uses online stateful prediction/beliefs, attention, memory, drives/intentions and closed-loop outcome learning. News is read by a deterministic structured parser (aliases/rules/lexicons → numeric features), not free-form language understanding; unmatched text stays marked unknown (§6, §5.3).</li></ul>
+<ol><li><strong>Project location:</strong> build the new app at <code>./</code> (proposed) while leaving old <code><v1-ref></code> untouched until a separate cleanup approval.</li><li><strong>Frontend stack:</strong> React + TypeScript + Vite + React Flow served by Rust daemon (proposed) vs a pure-Rust/WASM or minimal JS frontend.</li><li><strong>Market/exchange scope:</strong> Binance spot public data + Binance testnet only for now (proposed, same as V1 environment), USDT pairs; any other venue is a new adapter decision.</li><li><strong>News sources:</strong> start with public exchange announcements + public RSS feeds + economic calendar; paid structured API later if needed. Confirm acceptable sources/budget.</li><li><strong>Live-cap formula:</strong> confirm the proposed live risk-pressure engine in §12.3 (no fixed caps or tier tables). Its formula shape and input list are proposed; coefficients start as pre-registered priors, are calibrated in replay/paper, and may adapt online within tested bounds. Every cap value is a live per-tick output.</li><li><strong>Cleanup (separate, not done):</strong> old <code><v1-ref></code> is ~36 GB (33 GB <code>target/</code>), <code><archive>/SBTA-Predecessors</code> still has other archives; Alpha3 worktrees contain 3×90 MB MiniLM judge weights; Chrome has a 4.27 GB on-device model. Confirm later what, if anything, of these should be deleted.</li><li><strong>Screened Coins AMBER policy:</strong> confirm whether a coin present in ≥3 of 4 sources with an <code>AMBER</code> verdict from a covering source is tradable with a visible warning or excluded. Proposed safe default: no new entries; deterministic unwind if configured. (RED/NON_COMPLIANT exclusion is already decided above.)</li></ol>
+<p>&lt;!-- edit: opencode (DeepSeek V4.1 Flash 1214 Free), 2026-12-23 11:52 +04 — initial SBTA V2 architecture specification for approval --&gt;</p>
+<hr>
+<h2 id="12-intelligence-core-data-flow-live-auto-caps-and-evaluation-protocol">12. Intelligence core — data flow, live auto caps, and evaluation protocol</h2>
+<p><strong>Status:</strong> design specification. The live-cap formula shape, coefficient priors and evaluation bars in this section are <strong>proposals to be calibrated and verified in Phase 3 replay/paper tests</strong>, not validated performance claims or fixed caps. Live remains locked; no implementation code yet.</p>
+<h3 id="12-1-one-evaluation-cycle-data-flow">12.1 One evaluation cycle — data flow</h3>
+<p>Every cycle is deterministic and traceable: inputs are versioned snapshot IDs, every gate records <code>{code, passed, value, threshold}</code>, and replay of the same event log produces the same decisions.</p>
+<p><strong>Flow:</strong> <code>Screened Coins snapshot → venue filter snapshot → account/ledger snapshot → market/news events → quality &amp; causality gate → feature readiness → eligibility gate → scoring → selection → live risk state &amp; auto caps (per-tick) → portfolio construction → safety &amp; live-cap gate → execution → ledger &amp; reconciliation → evaluation &amp; online update → feedback (beliefs, weights, caps, journal)</code>.</p>
+<ol><li><strong>Screened Coins snapshot</strong> — active <code>screened.registry</code> version: membership (present in all 4 or at least 3 of 4 screening sources), per-source verdicts/provenance, tradable flags. <strong>Decided (Operator, 2026-12-30):</strong> a coin is tradable only if it is a registry member and no covering source marks it <code>RED</code> / <code>NON_COMPLIANT</code> — RED/NON_COMPLIANT excludes even at 3/4 or 4/4 coverage. AMBER is shown with provenance and follows an explicit versioned policy (proposed default: no new entries, deterministic unwind if configured; confirm; see §11). Excluded assets remain visible with reasons.</li><li><strong>Venue filter snapshot</strong> — per symbol from exchange <code>exchangeInfo</code>: status <code>TRADING</code>, spot/USDT, <code>minNotional</code>, <code>minQty</code>, <code>stepSize</code>, <code>tickSize</code>, fee schedule. Fetch before trading; stale or missing filters fail closed for that symbol.</li><li><strong>Account / ledger snapshot</strong> — exact-unit <code>equity E</code>, free USDT, reserve bucket, positions and cost basis, realized/unrealized P&amp;L, flow-adjusted high-water mark <code>HWM</code>, <code>day_start_equity</code>, net contributed capital <code>C = deposits − withdrawals</code>. Deposits/withdrawals never count as profit or loss; flow events adjust <code>HWM</code> and <code>day_start_equity</code> by the same amount.</li><li><strong>Market / news / account events</strong> — closes bars, quotes, trade stats, news features, regime beliefs, account events, clock.</li><li><strong>Quality and causality gate</strong> — staleness, gaps, clock skew, outlier/mark sanity, venue halt/delist, lookahead ban. A symbol with bad data is skipped with a reason; it does not freeze the other symbols.</li><li><strong>Feature readiness</strong> — causal features and per-symbol readiness (<code>data fresh</code>, <code>features ok</code>, <code>liquidity ok</code>, <code>spread within cap</code>).</li><li><strong>Eligibility gate</strong> — Screened Coins tradable + venue status + filters + readiness + expected ticket ≥ dust-safe <code>min_ticket</code>. <strong>No time-based coin cooldown:</strong> prior losses are evidence for confidence/weights, never a timer ban; a symbol with stale/bad data or a venue fault is skipped only while that exact fault exists and becomes eligible again as soon as live status clears. Exchange order-rate/idempotency checks apply per order, not as coin penalties.</li><li><strong>Scoring</strong> — strategy ensemble produces a predictive distribution of net return per eligible coin; cost model and uncertainty produce a conservative score (12.2).</li><li><strong>Selection</strong> — positive lower-confidence net edge above the live cost/uncertainty margin; deterministic ranking; live risk-budget and correlation/cluster limits (12.2).</li><li><strong>Live risk state and auto caps</strong> — continuous engine recomputes reserve target, deployment cap, per-coin caps and trade caps every tick from live drawdown, daily/trailing P&amp;L, volatility/regime, liquidity/spread, correlation, model uncertainty and profit cushion. No tiers, no ratchet, no manual reset (12.3).</li><li><strong>Portfolio construction</strong> — risk-budgeted target weights under the current live caps; target notional per coin; delta vs current position; live turnover/dust/ticket/filter rounding; dust handling (12.3).</li><li><strong>Safety &amp; live-cap gate</strong> — immutable safety laws plus compliance with the current live cap values; non-bypassable, fail closed; every check traced (5.5, 12.3).</li><li><strong>Execution</strong> — paper broker by default; testnet only after Phase 5 checks; live compiled but locked. Idempotency key per intent; filters re-checked inside adapter.</li><li><strong>Ledger and reconciliation</strong> — double-entry fills/fees/positions; reconcile before new actions; exact integer minor units.</li><li><strong>Evaluation and online update</strong> — outcome attribution, realized cost/slippage calibration, baseline comparison, bounded weight/calibration updates, cap/HWM updates, journal and alerts (12.4).</li></ol>
+<p><strong>Cadence:</strong> the live cap engine recomputes on every market/account event and at least once per second; fast risk checks (daily loss, drawdown, stale data, protective exits) run on every event/tick. A full scoring/selection/rebalance cycle runs on bar close, scheduled heartbeat and explicit triggers (news shock, fill, risk threshold). Daily UTC rollover resets daily loss accounting input only (not a cap lock). The paper twin always runs, even when execution is blocked.</p>
+<h3 id="12-2-coin-selection-measurements-and-decision-rules">12.2 Coin selection — measurements and decision rules</h3>
+<p>No symbol names appear in selection logic. Every coin in the active Screened Coins snapshot is evaluated on the same features; missing data produces a visible skip, not an implicit favorite.</p>
+<ul><li><strong>Approved strategies only:</strong> each strategy module must pass its own pre-registered out-of-sample gate vs baselines and a matched null/shuffled control before it gets a non-zero weight. Strategy weights <code>w_j</code> are bounded (floor 0, cap tested/configured), updated online only from <strong>matured</strong> outcomes after costs; updates are logged and reversible.</li><li>**Score per coin <code>i</code>:**<ul><li><code>mu_i = Σ_j w_j · mu_ij</code> (ensemble expected gross return over declared horizon),</li><li><code>cost_i</code> = round-trip fees + spread + calibrated slippage + turnover penalty (all in bps; components stored in trace),</li><li><code>sigma_i</code> = ensemble uncertainty/disagreement + calibration uncertainty,</li><li><code>score_i = mu_i − cost_i − λ · sigma_i</code> (lower confidence bound; <code>λ</code> pre-registered before tests; live value may adapt only within tested bounds).</li></ul></li><li><strong>Decision:</strong> eligible candidate needs <code>score_i &gt; 0</code> and must clear <strong>live estimated round-trip cost + uncertainty/dust margin</strong> (cost-derived threshold, not a fixed edge constant). Rank by <code>score_i</code> descending, deterministic final tie-break by symbol; positions are limited by live correlation/cluster/risk-budget caps from §12.3 — there is no fixed tier-based max-position count; the number of positions emerges from risk budget, per-coin liquidity caps and the dust-safe minimum ticket. Every rejected coin records the failing reason (<code>screen_red</code>, <code>stale</code>, <code>below_min_ticket</code>, <code>score_negative</code>, <code>no_capacity</code>, etc.).</li><li><strong>Target weights:</strong> budget allocated across selected coins proportional to positive <code>score_i / sigma_i</code> (risk-budgeted, inverse-volatility style), then capped by <strong>live</strong> <code>per_coin_cap_i(t)</code>, cluster cap and <code>deploy_cap(t)</code> from §12.3; residual stays cash/reserve. No fixed pair subset, no fixed coin priority, no opaque override.</li><li><strong>Cost-aware trades:</strong> only submit when expected net edge exceeds round-trip cost plus uncertainty margin and deadband and <code>|delta_notional| ≥ min_ticket_i</code>; turnover cost and live turnover budget apply. Cost/slippage estimates update from actual fills and are part of every decision trace.</li><li><strong>No coin cooldown — evidence-gated re-entry (decided by Operator, 2026-12-30):</strong> there is no timer that blocks a coin after a loss (the old build&#x27;s cooldown existed to save paid LLM/API calls; this build runs local compute, so that reason is gone). After any outcome the coin is scored again on the next live cycle exactly like every other coin. A loss updates predictor uncertainty, strategy/source weights and calibration through the normal online learning path — that can make the score lower or size smaller, but never starts a countdown. If a technical fault caused the failure (stale data, venue rejection, filter mismatch), only that specific condition blocks the symbol and clears the moment live status is healthy again.</li></ul>
+<p><strong>Minimum ticket and dust safety:</strong> for coin <code>i</code>,<br><code>min_ticket_i = ceil_to_step( max(minNotional_i, minQty_i × mark_price_i) × dust_safety_factor )</code>,<br>where <code>dust_safety_factor = 1 / (1 − adverse_buffer)</code>. Proposed <code>adverse_buffer = 20%</code> → <code>× 1.25</code>: a $5-minimum pair needs at least a $6.25 position so a 20% fall remains sellable above the exchange minimum. If a position later falls below the venue minimum, it is marked <code>dust_unexitable</code> (tracked in ledger, excluded from rebalancing, shown in UI); the system never assumes it can sell it. The app displays the live-computed minimum balance from active registry, venue filters and current cap allowance (§12.3).</p>
+<h3 id="12-3-live-auto-calibrated-caps-no-tiers-no-locked-caps-no-manual-reset">12.3 Live auto-calibrated caps — no tiers, no locked caps, no manual reset</h3>
+<p><strong>Rule (Operator, 2026-12-30):</strong> no cap is a fixed constant or a locked tier state. Every cap is recomputed continuously — on every market/account event and at least once per second — from the live state of the account, market, liquidity and models. Caps can shrink or grow within seconds; a stressed cap is never frozen until a timer, a manual reset or a next-day schedule.</p>
+<p><strong>Immutable safety laws (separate from caps; never market-dependent):</strong> spot-only, no leverage/short, Screened Coins membership with RED/NON_COMPLIANT exclusion, live mode locked until Operator explicitly unlocks, secret/audit laws. Venue filters (<code>minNotional</code>, <code>minQty</code>, <code>stepSize</code>, fee schedule) are live exchange facts. These are not risk caps; every numerical risk cap below is a live output.</p>
+<p><strong>Live inputs (refreshed every tick):</strong></p>
+<ul><li>account: <code>E</code> equity, free USDT, positions and cost basis, realized/unrealized P&amp;L, flow-adjusted high-water mark <code>HWM</code>, <code>day_start_equity</code>, contributed capital <code>C</code>, current profit cushion <code>P = E − C</code>;</li><li>market/liquidity: per-coin realized and forecast volatility, spread, depth, expected slippage, volume, correlations/cluster concentration, regime, news-shock features;</li><li>model/self: prediction uncertainty, calibration error, data freshness, venue/asset status, recent realized slippage vs model.</li><li>Deposits/withdrawals are not profit/loss; they adjust <code>HWM</code> and <code>day_start_equity</code> by the same amount.</li></ul>
+<p><strong>Continuous cap engine (proposal; coefficients calibrated and locked through Phase 3 tests):</strong></p>
+<ul><li>Compute a non-negative <strong>risk pressure</strong> <code>p(t)</code> as a smooth weighted function of standardized live inputs: drawdown <code>DD = max(0, 1 − E/HWM)</code>, daily loss <code>max(0, (day_start_equity − E)/day_start_equity)</code>, volatility percentile, spread/depth stress, correlation/concentration, model uncertainty, staleness. There are no step thresholds and no tier table; <code>p</code> rises and falls continuously with the inputs.</li><li><code>reserve_target(t) = clamp(r_base + w_r·p(t) + w_vol·vol_stress(t) + w_profit·max(0, P)/max(C, one_unit), 0, 1)</code>; <code>deploy_cap(t) = 1 − reserve_target(t)</code>. <code>profit_cushion</code> is current live profit, <strong>not a ratchet</strong> — it can shrink when profit shrinks. <code>r_base</code> and weights are pre-registered priors evaluated in Phase 3; there is no fixed 10% floor or tier percentage.</li><li><code>per_coin_cap_i(t) = min(deploy_cap(t) · risk_share_i(t), liquidity_cap_i(t))</code>: <code>risk_share_i</code> comes from volatility/uncertainty/correlation risk budgeting; <code>liquidity_cap_i(t)</code> is the largest position the live book can exit within the slippage budget. Lower confidence or worse liquidity/volatility lowers the cap automatically; better conditions raise it.</li><li><code>trade_cap_i(t) = min(per_coin_cap_i(t)·E − current_position_i, deploy_cap(t)·E − total_exposure, liquidity_order_cap_i(t), market_impact_cap_i(t))</code>.</li><li>There is no hard-coded max-position count by tier: the number of positions emerges from live risk budget, per-coin/liquidity caps, correlation/cluster limits and the dust-safe minimum ticket.</li><li><strong>Response:</strong> recompute on every event and at least on a 1-second heartbeat; tighten immediately on stress and ease as soon as live status recovers (short smoothing half-life of seconds to avoid single-tick flicker; no waiting period, no manual reset). A cap can approach 0 in extreme stress as a computed output and re-expand automatically as inputs normalize.</li><li><strong>Calibration:</strong> engine coefficients start as pre-registered priors, are evaluated in replay/paper, and may adapt online within tested bounds (versioned, logged, reversible). Changing the risk-engine formula/code is an approved change (L3); cap values themselves are never hand-set or locked.</li><li><strong>Trace:</strong> every cap record stores timestamp <code>t</code>, formula version, input values, cap output and binding constraint.</li></ul>
+<p><strong>Trade size and dust:</strong> <code>target_notional_i(t) = min(risk_budget_notional_i(t), per_coin_cap_i(t)·E, trade_cap_i(t))</code>; buys stay within <code>deploy_cap(t)·E − existing_exposure</code>; quantity is floored to <code>stepSize</code>, checked against <code>minQty</code>/<code>minNotional</code>/price tick; sells use exact held quantity rounded down and never short; deadband and live turnover cost apply. Every blocked or adjusted trade records the binding constraint. <code>min_ticket_i = max(minNotional_i, minQty_i × mark_price_i) × 1.25</code> (20% adverse buffer; proposed). If a held position later falls below the venue minimum it is marked <code>dust_unexitable</code>, tracked in the ledger, excluded from rebalancing and never assumed sellable.</p>
+<p><strong>Minimum balance (computed live, not a fixed $40/$50 rule):</strong> the absolute minimum trade size is the smallest dust-safe ticket. Live Binance public <code>exchangeInfo</code> checked 2026-12-30: 541 USDT <code>TRADING</code> pairs; 512 have <code>minNotional = $5</code>, 29 have <code>$1</code>; BTC/ETH/SOL/ADA/LINK/AVAX/DOT/HBAR are $5. For a $5-minimum pair the dust-safe minimum ticket is <strong>$6.25</strong>; for a $1-minimum pair it is <strong>$1.25</strong>. The app computes <code>minimum_balance_required</code> live from the active Screened Coins, live venue filters and the current allowed per-coin fraction: <code>min_ticket_i / allowed_per_coin_fraction_i(t)</code>. Examples: to buy a $6.25 ticket, a $50 account needs the live per-coin allowance to be at least <strong>12.5%</strong>; a $40 account needs at least <strong>15.625%</strong>. For a $1-minimum pair ($1.25 ticket), $10 needs 12.5% and $8.33 needs 15%. If below the live minimum, the account runs observe-only/paper until the live allowance/filters allow a valid ticket. The displayed minimum moves with live caps and filters; it is never a hardcoded rejection list.</p>
+<p><strong>Scale:</strong> caps are fractions/outputs of live <code>E</code> and live positions, recomputed each tick as equity, prices, deposits/withdrawals, volatility and liquidity change. There are no fixed dollar caps except venue minimums and the dust buffer. Scale-invariance tests require identical normalized state to produce the same cap outputs within rounding.</p>
+<h3 id="12-4-initial-and-on-the-go-evaluation-of-the-intelligence-core">12.4 Initial and on-the-go evaluation of the intelligence core</h3>
+<p><strong>Pre-registration rule:</strong> every experiment writes hypothesis, baseline/twin, null/shuffled control, dataset/replay windows, metrics, pass bar, max trials and stopping rule <strong>before</strong> running. Bars never loosen on retry; failed tests are recorded as negative results. Parameter changes are versioned; no tuning on the locked test window.</p>
+<p><strong>A. Initial qualification gates (before paper; repeat before testnet per Phase 5):</strong></p>
+<ol><li><strong>Data/causality:</strong> point-in-time snapshots, no lookahead, deterministic replay hash matches; stale/gap/halt handled fail-closed; feature lookahead tests pass.</li><li><strong>Accounting/execution invariants:</strong> unit/property tests — reserve never below the live <code>reserve_target</code> at that timestamp, gross exposure never above live <code>deploy_cap</code>, per-coin/trade caps never exceeded, no order below venue filters, no short/oversell, fees/rounding exact, idempotent retries, dust flagged; ledger reconciles fills to positions exactly.</li><li><strong>Coin selection:</strong> purged walk-forward / replay evaluation net of fees, spread and slippage vs equal-weight Screened Coins, cash, static baselines and shuffled-rank null. Metrics: net edge after costs, rank IC, top-k excess, hit rate, turnover, cost drag, calibration (Brier/ECE/reliability). Pass bars locked in advance; report confidence intervals (block bootstrap/permutation) and multiple-testing correction.</li><li><strong>Live auto-cap engine (no tiers/locks):</strong> scenario grid over balances ($20, $40, $50, $100, $250, $1k, $10k, $100k), portfolio states (0..max positions, concentrated/diversified, unrealized gain/loss, dust, free-cash levels, deposits/withdrawals), regimes (calm, trend, chop, high-vol, crash, correlation spike), and stressed fees/slippage/filters. Verify caps recompute on every event and at least each 1-second tick, respond to stress and recover automatically with no timers/manual reset, no frozen state. Measure max drawdown, CVaR/worst day, fee-adjusted return, Calmar/Sortino, live-cap violations (must be 0), turnover/cost drag, cap oscillation/whipsaw, cap update latency, recovery time, blocked-order reasons. Compare live adaptive engine vs static-cap twin, no-reserve twin and cash baseline; pass bars require no safety-law/venue/live-cap breach plus pre-registered risk-adjusted improvement over the static twin and no max-DD degradation, <strong>not</strong> just higher return. A negative control must prove the check catches a frozen cap while inputs change.</li><li><strong>Scale invariance and small-account feasibility:</strong> same normalized scenario across balances ≥ $100 must produce identical cap outputs/weights within rounding; $20/$40/$50/edge balances must match the live <code>minimum_balance_required</code> calculation (for a $5-minNotional pair the dust-safe ticket is $6.25: $50 needs live per-coin allowance ≥ 12.5%, $40 needs ≥ 15.625%); fee/filter stress must not produce rejected or dust-trapped orders.</li><li><strong>Aliveness tests (Section 6.6) and paper soak:</strong> scenario tests 1–9 pass; paper soak duration/cycle count is locked before run; every decision trace includes registry snapshot, scores, live cap inputs/outputs/formula version and gate results.</li><li><strong>No-cooldown re-entry and deterministic news parsing:</strong> after a scripted losing trade, the coin is scored again on the next tick and can re-enter immediately if evidence is positive and no technical fault exists (no timer); a technical fault blocks only that symbol/problem and clears the moment live status is healthy. News-parser tests on labeled fixtures: precision/recall per structured field, provenance on every field, unmatched text marked unknown, no LLM call, and source-reliability learning measurable vs a shuffled twin.</li></ol>
+<p><strong>B. On-the-go evaluations (continuous):</strong></p>
+<ul><li><strong>Every cycle/tick:</strong> reconcile ledger; check data freshness/venue status; recompute all live caps on every event and at least every second; record inputs, cap outputs, formula version and update latency; record every gate and reject reason; alert if a cap is stale (not recomputed within 2 s) or frozen while inputs change; paper twin runs even when live/testnet is blocked.</li><li><strong>Every fill/outcome:</strong> measure realized slippage vs model and fees; attribute P&amp;L to coin/strategy; update cost model and bounded strategy weights only on matured outcomes; update HWM and live cap state; log journal entry. No profit-lock ratchet and no cooldown timer.</li><li><strong>Daily/rolling:</strong> fee-adjusted performance vs baselines, drawdown/daily loss, live-cap trajectory/compliance, update-latency distribution, cap oscillation, frozen-cap check, no-cooldown re-entry log, calibration drift, turnover/cost drag, blocked/missed opportunities with reasons; produce evaluation report and alert on drift or breach.</li><li><strong>Triggered self-improvement:</strong> when rolling calibration/performance degrades, Aras may draft an L2 proposal (workflow/strategy parameter within bounds) with its own pre-registered hypothesis, shadow replay vs incumbent, pass bar and expiry; promote only on pass, auto-rollback on breach. Safety laws, risk-engine formula/code and Shariah registry changes stay L3 (Operator only); cap values auto-update live and are not manually edited.</li><li><strong>No hidden evaluation:</strong> every reported metric links to a trace/event ID; zero-weight news/screening evidence is shown explicitly; no claim of edge without out-of-sample or paper evidence vs baselines.</li></ul>
+<p><strong>C. Proposed parameter evaluation method (how the numbers get chosen):</strong></p>
+<ul><li>Start from a candidate grid of live-engine coefficients (risk-pressure weights, reserve formula weights, volatility/liquidity cap coefficients, smoothing half-life, score λ, cost/uncertainty margin); evaluate on designated development replay folds only; select robust config across regimes/balances/costs; then run once on held-out out-of-sample + paper with pre-registered pass bars. Lock config version; no post-hoc tuning. Online adaptation of coefficients stays within pre-registered tested bounds; safety laws are Operator decisions, not optimized by Aras.</li></ul>
+<p>&lt;!-- edit: OpenCode (DeepSeek V4.1 Flash), 2026-12-30 10:25 +0400 — Operator decision: predefined Screened Coins registry (≥3 of 4 sources) replaces continuous Shariah screening; core selects only from registry; docs only, no implementation code. --&gt;<br>&lt;!-- edit: OpenCode (DeepSeek V4.1 Flash), 2026-12-30 10:38 +0400 — added §12 intelligence-core data flow, coin-selection scoring, reserve/loss/profit tier caps, minimum-balance calculation from live Binance filters ($50 practical minimum; $40 blocked under default 15% cap + dust buffer), and initial/continuous evaluation protocol. Docs only; provisional parameters to be locked in Phase 3. --&gt;<br>&lt;!-- edit: OpenCode (DeepSeek V4.1 Flash), 2026-12-30 10:41 +0400 — Operator approved RED/NON_COMPLIANT exclusion for ≥3/4-covered coins (locked in §5.1/§11/§12.1); added explicit flow line, scale table, vol-regime definition, fixed 12.5→12.4 reference; docs only. --&gt;<br>&lt;!-- edit: OpenCode (DeepSeek V4.1 Flash), 2026-12-30 12:10 +0400 — Operator correction: no locked caps/tier states; §12.3 rewritten as continuous live risk-pressure cap engine recomputed every event/≤1s with no ratchet/manual reset; no time-based coin cooldown (§12.1/§12.2/§12.4); clarified Aras is not LLM/JEPA and news is deterministic structured parsing with honest limits (§5.3/§6); updated tests, UI, safety gate, decisions; docs only. --&gt;<br>&lt;!-- edit: OpenCode (DeepSeek V4.1 Flash), 2026-12-30 13:02 +0400 — Operator requirement: live weight formation + memory formation + forward learning must be explicit (not rule-based). Added §6.5.1 learnable parameter records/families + RLS/Kalman update, §6.5.2 episodic→semantic→procedural consolidation, §6.5.3 outcome-maturity learning loop, §6.5.4 verification gates (frozen-weight twin etc.); clarified §6 fixed-vs-learned; docs only. --&gt;</p>
+  </article>
+</div>
+<footer class="meta">
+  Rendered from <code>ARCHITECTURE.md</code> · SBTA V2 architecture draft · no implementation yet.
+</footer>
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById('themeToggle');
+  if (!btn) return;
+  var stored = null;
+  try { stored = localStorage.getItem('sbta-v2-theme'); } catch (e) {}
+  if (stored === 'light' || stored === 'dark') root.setAttribute('data-theme', stored);
+  function current() {
+    var attr = root.getAttribute('data-theme');
+    if (attr === 'light' || attr === 'dark') return attr;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function label() { btn.textContent = current() === 'dark' ? 'Light mode' : 'Dark mode'; }
+  btn.addEventListener('click', function () {
+    var next = current() === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('sbta-v2-theme', next); } catch (e) {}
+    label();
+  });
+  label();
+})();
+</script>
+</body>
+</html>

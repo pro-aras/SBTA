@@ -1,0 +1,3280 @@
+{
+  "registry_id": "screened-coins-v1-2026-12-30",
+  "policy": {
+    "min_covering_sources": 3,
+    "total_sources": 4,
+    "red_rule": "any_covering_source_non_compliant_excludes",
+    "amber_rule": "visible_with_provenance_block_new_buys_unwind_if_held"
+  },
+  "counts": {
+    "tradable_green": 122,
+    "amber_no_new_entries": 89,
+    "red_excluded": 16,
+    "insufficient_coverage": 6
+  },
+  "total_audited": 233,
+  "coins": [
+    {
+      "symbol": "0GUSDT",
+      "name": "0G",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "1INCHUSDT",
+      "name": "1INCH",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "2ZUSDT",
+      "name": "2Z",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "AAVEUSDT",
+      "name": "Aave",
+      "covered_sources": 3,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Interest-bearing lending protocol (riba revenue core); strictly excluded under AAOIFI Spot policy.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ACEUSDT",
+      "name": "ACE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "ACHUSDT",
+      "name": "ACH",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "ADAUSDT",
+      "name": "Cardano",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "AEROUSDT",
+      "name": "AERO",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "AGLDUSDT",
+      "name": "AGLD",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "AIXBTUSDT",
+      "name": "AIXBT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ALGOUSDT",
+      "name": "Algorand",
+      "covered_sources": 4,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: GREY, SharifBot: COMPLIANT). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ALICEUSDT",
+      "name": "ALICE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "ALLOUSDT",
+      "name": "ALLO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "AMPUSDT",
+      "name": "AMP",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-14T22:57:24.556625916+00:00"
+    },
+    {
+      "symbol": "APEUSDT",
+      "name": "APE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "API3USDT",
+      "name": "API3",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-15T23:57:24.598839100+00:00"
+    },
+    {
+      "symbol": "APTUSDT",
+      "name": "Aptos",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ARBUSDT",
+      "name": "Arbitrum",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ARKUSDT",
+      "name": "ARK",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-15T23:57:24.598839100+00:00"
+    },
+    {
+      "symbol": "ARUSDT",
+      "name": "AR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "ASTERUSDT",
+      "name": "ASTER",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "ASTRUSDT",
+      "name": "ASTR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "ATOMUSDT",
+      "name": "Cosmos",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "AUCTIONUSDT",
+      "name": "AUCTION",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "AUDIOUSDT",
+      "name": "AUDIO",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-12T21:10:23.750641666+00:00"
+    },
+    {
+      "symbol": "AVAUSDT",
+      "name": "AVA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "AVAXUSDT",
+      "name": "Avalanche",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "AXLUSDT",
+      "name": "AXL",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "BANANAUSDT",
+      "name": "BANANA",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "BANDUSDT",
+      "name": "BAND",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "BATUSDT",
+      "name": "BAT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "BCHUSDT",
+      "name": "Bitcoin Cash",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "BEAMXUSDT",
+      "name": "BEAMX",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "BFUSDUSDT",
+      "name": "BFUSD (Yield Stablecoin)",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Yield-bearing or interest-backed stablecoin; hard-blocked from buys pending scholar review.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "BICOUSDT",
+      "name": "BICO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "BIGTIMEUSDT",
+      "name": "BIGTIME",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-06T19:28:29.187484826+00:00"
+    },
+    {
+      "symbol": "BIOUSDT",
+      "name": "BIO",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "BLURUSDT",
+      "name": "BLUR",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "BNBUSDT",
+      "name": "BNB",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "BNTUSDT",
+      "name": "BNT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "BREVUSDT",
+      "name": "BREV",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "BTCUSDT",
+      "name": "Bitcoin",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "CATIUSDT",
+      "name": "CATI",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "CELRUSDT",
+      "name": "CELR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "CETUSUSDT",
+      "name": "CETUS",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "CFXUSDT",
+      "name": "CFX",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "CGPTUSDT",
+      "name": "CGPT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "CHRUSDT",
+      "name": "CHR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-12T21:10:23.750641666+00:00"
+    },
+    {
+      "symbol": "CHZUSDT",
+      "name": "CHZ",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "CKBUSDT",
+      "name": "CKB",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "COMPUSDT",
+      "name": "Compound",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Interest-bearing lending protocol (riba revenue core); strictly excluded under AAOIFI Spot policy.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "COTIUSDT",
+      "name": "COTI",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "COWUSDT",
+      "name": "COW",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "CRVUSDT",
+      "name": "CRV",
+      "covered_sources": 2,
+      "status": "insufficient_coverage",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "UNLISTED",
+        "musaffa": "GREY",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: GREY, SharifBot: UNLISTED). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "CTKUSDT",
+      "name": "CTK",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "CVCUSDT",
+      "name": "CVC",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "CYBERUSDT",
+      "name": "CYBER",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "DASHUSDT",
+      "name": "DASH",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "DCRUSDT",
+      "name": "DCR",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-10T20:40:37.654076291+00:00"
+    },
+    {
+      "symbol": "DEXEUSDT",
+      "name": "DEXE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "DGBUSDT",
+      "name": "DGB",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "DOGEUSDT",
+      "name": "Dogecoin",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Speculative meme token lacking underlying utility; excluded under SBTA Shariah Spot policy.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "DOTUSDT",
+      "name": "Polkadot",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "DUSKUSDT",
+      "name": "DUSK",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "DYMUSDT",
+      "name": "DYM",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "EDUUSDT",
+      "name": "EDU",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "EGLDUSDT",
+      "name": "EGLD",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "ENJUSDT",
+      "name": "ENJ",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "ENSOUSDT",
+      "name": "ENSO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ENSUSDT",
+      "name": "ENS",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "ERAUSDT",
+      "name": "ERA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ESPUSDT",
+      "name": "ESP",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "ETCUSDT",
+      "name": "ETC",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "name": "Ethereum",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "FETUSDT",
+      "name": "Artificial Superintelligence",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "FILUSDT",
+      "name": "Filecoin",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "FLOWUSDT",
+      "name": "FLOW",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "FLUXUSDT",
+      "name": "FLUX",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "FTTUSDT",
+      "name": "FTT",
+      "covered_sources": 3,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Flagged non-compliant under live Shariah screening (SC Malaysia SAC & SharifBot + curated baseline); buys blocked by pre-trade veto.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "GALAUSDT",
+      "name": "GALA",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "GASUSDT",
+      "name": "GAS",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "GLMRUSDT",
+      "name": "GLMR",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "GLMUSDT",
+      "name": "GLM",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "GMTUSDT",
+      "name": "GMT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "GNOUSDT",
+      "name": "GNO",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-15T23:57:24.598839100+00:00"
+    },
+    {
+      "symbol": "GRAMUSDT",
+      "name": "GRAM",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "GRTUSDT",
+      "name": "The Graph",
+      "covered_sources": 4,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: GREY, SharifBot: COMPLIANT). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "GUNUSDT",
+      "name": "GUN",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "HBARUSDT",
+      "name": "Hedera",
+      "covered_sources": 4,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: GREY, SharifBot: COMPLIANT). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "HEMIUSDT",
+      "name": "HEMI",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "HIVEUSDT",
+      "name": "HIVE",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "HOLOUSDT",
+      "name": "HOLO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "HOTUSDT",
+      "name": "HOT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "HYPERUSDT",
+      "name": "HYPER",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-09T19:55:39.330095073+00:00"
+    },
+    {
+      "symbol": "ICPUSDT",
+      "name": "Internet Computer",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ILVUSDT",
+      "name": "ILV",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "IMXUSDT",
+      "name": "IMX",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-12T21:10:23.750641666+00:00"
+    },
+    {
+      "symbol": "INITUSDT",
+      "name": "INIT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "INJUSDT",
+      "name": "Injective",
+      "covered_sources": 0,
+      "status": "insufficient_coverage",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "UNLISTED",
+        "musaffa": "UNLISTED",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: UNLISTED). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "IOSTUSDT",
+      "name": "IOST",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "IOTAUSDT",
+      "name": "IOTA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "IOTXUSDT",
+      "name": "IOTX",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "IOUSDT",
+      "name": "IO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "JASMYUSDT",
+      "name": "JASMY",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "KAIAUSDT",
+      "name": "KAIA",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "KAITOUSDT",
+      "name": "KAITO",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "KITEUSDT",
+      "name": "KITE",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "KSMUSDT",
+      "name": "KSM",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "LINEAUSDT",
+      "name": "LINEA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "LINKUSDT",
+      "name": "Chainlink",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "LPTUSDT",
+      "name": "LPT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "LSKUSDT",
+      "name": "LSK",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "LTCUSDT",
+      "name": "Litecoin",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "LUNCUSDT",
+      "name": "LUNC",
+      "covered_sources": 3,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Flagged non-compliant under multi-source Shariah screening; buys blocked by pre-trade veto.",
+      "source_checked_utc": "2026-12-09T19:55:39.330095073+00:00"
+    },
+    {
+      "symbol": "MAGICUSDT",
+      "name": "MAGIC",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "MANAUSDT",
+      "name": "MANA",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-14T22:57:24.556625916+00:00"
+    },
+    {
+      "symbol": "MASKUSDT",
+      "name": "MASK",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "MATICUSDT",
+      "name": "Polygon",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and aligned with Spot-only utility and zero-riba criteria. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "MBLUSDT",
+      "name": "MBL",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "MEGAUSDT",
+      "name": "MEGA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-09T19:55:39.330095073+00:00"
+    },
+    {
+      "symbol": "METISUSDT",
+      "name": "METIS",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "METUSDT",
+      "name": "MET",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "MINAUSDT",
+      "name": "MINA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "MIRAUSDT",
+      "name": "MIRA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "MKRUSDT",
+      "name": "Maker",
+      "covered_sources": 3,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Interest-bearing lending protocol (riba revenue core); strictly excluded under AAOIFI Spot policy.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "MOVRUSDT",
+      "name": "MOVR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "MTLUSDT",
+      "name": "MTL",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "NEARUSDT",
+      "name": "NEAR Protocol",
+      "covered_sources": 4,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: GREY, SharifBot: COMPLIANT). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "NEOUSDT",
+      "name": "NEO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "NEWTUSDT",
+      "name": "NEWT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-14T22:57:24.556625916+00:00"
+    },
+    {
+      "symbol": "NIGHTUSDT",
+      "name": "NIGHT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "NMRUSDT",
+      "name": "NMR",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "NXPCUSDT",
+      "name": "NXPC",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ONEUSDT",
+      "name": "ONE",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "ONTUSDT",
+      "name": "ONT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "OPENUSDT",
+      "name": "OPEN",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "OPGUSDT",
+      "name": "OPG",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-11T20:48:30.274534325+00:00"
+    },
+    {
+      "symbol": "OPUSDT",
+      "name": "Optimism",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "PARTIUSDT",
+      "name": "PARTI",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "PAXGUSDT",
+      "name": "PAX Gold",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "PEPEUSDT",
+      "name": "Pepe",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Speculative meme token lacking underlying utility; excluded under SBTA Shariah Spot policy.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "PHAUSDT",
+      "name": "PHA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "PIXELUSDT",
+      "name": "PIXEL",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "POLUSDT",
+      "name": "Polygon",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "POLYXUSDT",
+      "name": "POLYX",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "PORTALUSDT",
+      "name": "PORTAL",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-14T22:57:24.556625916+00:00"
+    },
+    {
+      "symbol": "POWRUSDT",
+      "name": "POWR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "PROVEUSDT",
+      "name": "PROVE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "PUNDIXUSDT",
+      "name": "PUNDIX",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T00:57:24.888104992+00:00"
+    },
+    {
+      "symbol": "PYTHUSDT",
+      "name": "PYTH",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "QKCUSDT",
+      "name": "QKC",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-12T21:10:23.750641666+00:00"
+    },
+    {
+      "symbol": "QNTUSDT",
+      "name": "QNT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "QTUMUSDT",
+      "name": "QTUM",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "RADUSDT",
+      "name": "RAD",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "RAREUSDT",
+      "name": "RARE",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "RENDERUSDT",
+      "name": "Render",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "REQUSDT",
+      "name": "REQ",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "RIFUSDT",
+      "name": "RIF",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "RLCUSDT",
+      "name": "RLC",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "ROBOUSDT",
+      "name": "ROBO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "RONINUSDT",
+      "name": "RONIN",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-11-30T18:25:13.261018141+00:00"
+    },
+    {
+      "symbol": "ROSEUSDT",
+      "name": "ROSE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "RUNEUSDT",
+      "name": "RUNE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "RVNUSDT",
+      "name": "RVN",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-10T20:40:37.654076291+00:00"
+    },
+    {
+      "symbol": "RWUSDUSDT",
+      "name": "RWUSD (Yield Token)",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Yield-bearing or interest-backed stablecoin; hard-blocked from buys pending scholar review.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SAGAUSDT",
+      "name": "SAGA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "SAHARAUSDT",
+      "name": "SAHARA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "SANDUSDT",
+      "name": "SAND",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SAPIENUSDT",
+      "name": "SAPIEN",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "SCRUSDT",
+      "name": "SCR",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SCUSDT",
+      "name": "SC",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SEIUSDT",
+      "name": "SEI",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SENTUSDT",
+      "name": "SENT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "SHELLUSDT",
+      "name": "SHELL",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "SHIBUSDT",
+      "name": "Shiba Inu",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Speculative meme token lacking underlying utility; excluded under SBTA Shariah Spot policy.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SIGNUSDT",
+      "name": "SIGN",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "SKLUSDT",
+      "name": "SKL",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "SNXUSDT",
+      "name": "SNX",
+      "covered_sources": 2,
+      "status": "insufficient_coverage",
+      "sources": {
+        "ifg": "GREY",
+        "cryptohalal": "UNLISTED",
+        "musaffa": "GREY",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: GREY, SharifBot: UNLISTED). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SOLUSDT",
+      "name": "Solana",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SOMIUSDT",
+      "name": "SOMI",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SOPHUSDT",
+      "name": "SOPH",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SPYBUSDT",
+      "name": "SPYB (Tokenized Equity)",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Tokenized equity with conventional banking exposure; hard-blocked from buys pending scholar review.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "STEEMUSDT",
+      "name": "STEEM",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "STOUSDT",
+      "name": "STO",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "STRAXUSDT",
+      "name": "STRAX",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "STRKUSDT",
+      "name": "STRK",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "STXUSDT",
+      "name": "Stacks",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SUIUSDT",
+      "name": "Sui",
+      "covered_sources": 3,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Explicitly excluded under SBTA Shariah policy and pre-trade veto blocklist.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "SUPERUSDT",
+      "name": "SUPER",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-09T19:55:39.330095073+00:00"
+    },
+    {
+      "symbol": "SUSDT",
+      "name": "S",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "SYNUSDT",
+      "name": "SYN",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "TAOUSDT",
+      "name": "TAO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "TFUELUSDT",
+      "name": "TFUEL",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "THETAUSDT",
+      "name": "THETA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "TKOUSDT",
+      "name": "TKO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-11T20:48:30.274534325+00:00"
+    },
+    {
+      "symbol": "TONUSDT",
+      "name": "Toncoin",
+      "covered_sources": 0,
+      "status": "insufficient_coverage",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "UNLISTED",
+        "musaffa": "UNLISTED",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: UNLISTED). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "TOWNSUSDT",
+      "name": "TOWNS",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "TREEUSDT",
+      "name": "TREE",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "TRXUSDT",
+      "name": "TRON",
+      "covered_sources": 3,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Flagged non-compliant under live Shariah screening (SC Malaysia SAC & SharifBot + curated baseline); buys blocked by pre-trade veto.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "TUSDT",
+      "name": "T",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-15T23:57:24.598839100+00:00"
+    },
+    {
+      "symbol": "TWTUSDT",
+      "name": "TWT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "UNIUSDT",
+      "name": "Uniswap",
+      "covered_sources": 2,
+      "status": "insufficient_coverage",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "UNLISTED",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and aligned with Spot-only utility and zero-riba criteria. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "USDEUSDT",
+      "name": "Ethena USDe",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Yield-bearing or interest-backed stablecoin; hard-blocked from buys pending scholar review.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "USDSUSDT",
+      "name": "Sky USDS",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Yield-bearing or interest-backed stablecoin; hard-blocked from buys pending scholar review.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "VANAUSDT",
+      "name": "VANA",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "VETUSDT",
+      "name": "VeChain",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "VIRTUALUSDT",
+      "name": "VIRTUAL",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "WALUSDT",
+      "name": "WAL",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-12T21:10:23.750641666+00:00"
+    },
+    {
+      "symbol": "WAXPUSDT",
+      "name": "WAXP",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-15T23:57:24.598839100+00:00"
+    },
+    {
+      "symbol": "WBTCUSDT",
+      "name": "WBTC",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-13T21:57:24.798025986+00:00"
+    },
+    {
+      "symbol": "WCTUSDT",
+      "name": "WCT",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-19T20:20:30.701244104+00:00"
+    },
+    {
+      "symbol": "WLDUSDT",
+      "name": "WLD",
+      "covered_sources": 2,
+      "status": "insufficient_coverage",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "UNLISTED",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and aligned with Spot-only utility and zero-riba criteria. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "WUSDT",
+      "name": "W",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "XAIUSDT",
+      "name": "XAI",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    },
+    {
+      "symbol": "XAUTUSDT",
+      "name": "XAUT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "XECUSDT",
+      "name": "XEC",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "XLMUSDT",
+      "name": "Stellar",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "XNOUSDT",
+      "name": "XNO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-18T20:02:05.370271092+00:00"
+    },
+    {
+      "symbol": "XPLUSDT",
+      "name": "XPL",
+      "covered_sources": 2,
+      "status": "red_excluded",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "NON_COMPLIANT",
+        "musaffa": "NON_COMPLIANT",
+        "aaoifi": "UNLISTED"
+      },
+      "rationale": "Explicitly excluded under SBTA Shariah policy and pre-trade veto blocklist.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "XRPUSDT",
+      "name": "XRP",
+      "covered_sources": 4,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "COMPLIANT",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "Endorsed by Securities Commission Malaysia SAC and verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "XTZUSDT",
+      "name": "XTZ",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "XVGUSDT",
+      "name": "XVG",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "YGGUSDT",
+      "name": "YGG",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-12T21:10:23.750641666+00:00"
+    },
+    {
+      "symbol": "ZAMAUSDT",
+      "name": "ZAMA",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ZBTUSDT",
+      "name": "ZBT",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "ZECUSDT",
+      "name": "ZEC",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ZENUSDT",
+      "name": "ZEN",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "ZILUSDT",
+      "name": "ZIL",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "ZKCUSDT",
+      "name": "ZKC",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-21T21:49:17.901140351+00:00"
+    },
+    {
+      "symbol": "ZKPUSDT",
+      "name": "ZKP",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-20T20:49:17.934752791+00:00"
+    },
+    {
+      "symbol": "ZKUSDT",
+      "name": "ZK",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-22T22:49:18.200930176+00:00"
+    },
+    {
+      "symbol": "ZROUSDT",
+      "name": "ZRO",
+      "covered_sources": 3,
+      "status": "tradable_green",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "COMPLIANT",
+        "musaffa": "COMPLIANT",
+        "aaoifi": "COMPLIANT"
+      },
+      "rationale": "verified Halal under SharifBot AAOIFI SS17 screening. Eligible for 1x Spot ownership.",
+      "source_checked_utc": "2026-12-15T23:57:24.598839100+00:00"
+    },
+    {
+      "symbol": "ZRXUSDT",
+      "name": "ZRX",
+      "covered_sources": 3,
+      "status": "amber_no_new_entries",
+      "sources": {
+        "ifg": "UNLISTED",
+        "cryptohalal": "GREY",
+        "musaffa": "GREY",
+        "aaoifi": "GREY"
+      },
+      "rationale": "Mixed or incomplete source coverage (SC Malaysia SAC: UNLISTED, SharifBot: GREY). Hold for scholarly review before Spot deployment.",
+      "source_checked_utc": "2026-12-17T19:17:36.527673094+00:00"
+    }
+  ]
+}

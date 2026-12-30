@@ -1,0 +1,17 @@
+[package]
+name = "sbta-live"
+version.workspace = true
+edition.workspace = true
+description = "SBTA V2 Intelligence core live runner, localhost API daemon, and locked evaluators"
+
+[dependencies]
+sbta-aras = { path = "../sbta-aras" }
+sbta-adapters = { path = "../sbta-adapters" }
+sbta-store = { path = "../sbta-store" }
+serde.workspace = true
+serde_json.workspace = true
+axum.workspace = true
+tokio.workspace = true
+futures-core.workspace = true
+base64.workspace = true
+crc32c.workspace = true

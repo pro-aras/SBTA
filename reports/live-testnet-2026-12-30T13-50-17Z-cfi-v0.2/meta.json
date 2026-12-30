@@ -1,0 +1,372 @@
+{
+  "aras_config": {
+    "assoc_half_life_ms": 21600000,
+    "atlas_enabled": true,
+    "attention_capacity": 8,
+    "attn_ttl_ms": 3600000,
+    "belief_half_life_ms": 7200000,
+    "case_bandwidth": 0.75,
+    "case_k": 8,
+    "consolidation_every": 10,
+    "consolidation_min_obs": 3,
+    "feature_version": "cfi-features-v0.2",
+    "fee_bps": 0.0,
+    "flow_seed": 20261230,
+    "formula_version": "aras-cfi-v0.2",
+    "horizon_bars": 5,
+    "intention_ttl_ms": 86400000,
+    "learning_enabled": true,
+    "max_episodes": 1500,
+    "max_history_bars": 240,
+    "max_hold_bars": 10,
+    "memory_enabled": true,
+    "min_history_bars": 21,
+    "min_ticket_micro": 6250000,
+    "predictor_decay_half_life_ms": 1209600000,
+    "predictor_id": "cfi_readout_w_out",
+    "risk": {
+      "liquidity_base_cap": 0.25,
+      "liquidity_spread_penalty": 3.0,
+      "per_coin_unc_penalty": 0.35,
+      "per_coin_vol_penalty": 0.5,
+      "pressure": {
+        "concentration": 0.5,
+        "daily_loss": 1.8,
+        "drawdown": 2.2,
+        "model_uncertainty": 0.7,
+        "spread_stress": 0.7,
+        "staleness": 0.8,
+        "vol_stress": 0.7
+      },
+      "r_base": 0.1,
+      "target_positions": 6.0,
+      "w_pressure_reserve": 0.35,
+      "w_profit_reserve": 0.05,
+      "w_vol_reserve": 0.15
+    },
+    "rls_w_max": 25.0,
+    "rls_w_min": -25.0,
+    "score_lambda": 0.25,
+    "slippage_bps": 2.0,
+    "stale_after_ms": 300000,
+    "yoked_shuffle_seed": null
+  },
+  "aras_id": "aras-cfi-v02-testnet",
+  "base_url": "https://testnet.binance.vision",
+  "cli": {
+    "fee_bps_requested": null,
+    "heartbeat_secs": 30,
+    "horizon_bars": 5,
+    "max_hold_bars": 10,
+    "minutes": 3,
+    "poll_secs": 5,
+    "slippage_bps": 2.0,
+    "starting_cash_micro": 10000000000,
+    "starting_cash_usdt": 10000.0,
+    "symbols": [
+      "BTCUSDT",
+      "STRKUSDT",
+      "LTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "PAXGUSDT"
+    ],
+    "warmup_bars_requested": 200
+  },
+  "cost_model": {
+    "bar_interval": "1m",
+    "fee_bps": 0.0,
+    "fee_source": "binance_testnet_account_taker_commission",
+    "note": "paper twin cost model for this testnet session; not a profitability claim",
+    "round_trip_cost_bps": 4.0,
+    "slippage_bps": 2.0
+  },
+  "created_wall_utc": "2026-12-30T13-50-17Z",
+  "credentials": {
+    "credential_status": "TestnetCredentials { api_key: <redacted>, api_secret: <redacted>, configured: true }",
+    "live_api_credentials_loaded": false,
+    "loaded_env_names": [
+      "BINANCE_TESTNET_KEY",
+      "BINANCE_TESTNET_SECRET"
+    ],
+    "source_env_file": "<redacted_env_path>",
+    "testnet_api_key_present": true,
+    "testnet_api_secret_present": true
+  },
+  "exchange": "binance_spot_testnet",
+  "modes": {
+    "aras_mode": "Paper",
+    "live_mode_requested": false,
+    "live_trading_available_in_core": false,
+    "order_execution": "none: paper twin only, zero exchange orders"
+  },
+  "read_only_account_snapshot": {
+    "account_type": "SPOT",
+    "can_trade": true,
+    "can_withdraw": true,
+    "funded_assets": 117,
+    "maker_commission": 0.0,
+    "taker_commission": 0.0,
+    "usdt_free": 273056.5283121,
+    "usdt_locked": 0.0
+  },
+  "schema": "sbta-v2-live-meta-v0.2",
+  "screened_coins_registry": {
+    "active_session_decisions": [
+      {
+        "allows_new_buy": true,
+        "covered_sources": 4,
+        "reason_code": "screen_green_3of4_pass",
+        "registry_id": "screened-coins-v1-2026-12-30",
+        "requires_unwind_if_held": false,
+        "snapshot_crc32c": 2814082243,
+        "sources": {
+          "aaoifi": "COMPLIANT",
+          "cryptohalal": "COMPLIANT",
+          "ifg": "COMPLIANT",
+          "musaffa": "COMPLIANT"
+        },
+        "status": "tradable_green",
+        "symbol": "BTCUSDT"
+      },
+      {
+        "allows_new_buy": true,
+        "covered_sources": 3,
+        "reason_code": "screen_green_3of4_pass",
+        "registry_id": "screened-coins-v1-2026-12-30",
+        "requires_unwind_if_held": false,
+        "snapshot_crc32c": 2814082243,
+        "sources": {
+          "aaoifi": "COMPLIANT",
+          "cryptohalal": "COMPLIANT",
+          "ifg": "UNLISTED",
+          "musaffa": "COMPLIANT"
+        },
+        "status": "tradable_green",
+        "symbol": "STRKUSDT"
+      },
+      {
+        "allows_new_buy": true,
+        "covered_sources": 4,
+        "reason_code": "screen_green_3of4_pass",
+        "registry_id": "screened-coins-v1-2026-12-30",
+        "requires_unwind_if_held": false,
+        "snapshot_crc32c": 2814082243,
+        "sources": {
+          "aaoifi": "COMPLIANT",
+          "cryptohalal": "COMPLIANT",
+          "ifg": "COMPLIANT",
+          "musaffa": "COMPLIANT"
+        },
+        "status": "tradable_green",
+        "symbol": "LTCUSDT"
+      },
+      {
+        "allows_new_buy": true,
+        "covered_sources": 4,
+        "reason_code": "screen_green_3of4_pass",
+        "registry_id": "screened-coins-v1-2026-12-30",
+        "requires_unwind_if_held": false,
+        "snapshot_crc32c": 2814082243,
+        "sources": {
+          "aaoifi": "COMPLIANT",
+          "cryptohalal": "COMPLIANT",
+          "ifg": "COMPLIANT",
+          "musaffa": "COMPLIANT"
+        },
+        "status": "tradable_green",
+        "symbol": "ETHUSDT"
+      },
+      {
+        "allows_new_buy": true,
+        "covered_sources": 4,
+        "reason_code": "screen_green_3of4_pass",
+        "registry_id": "screened-coins-v1-2026-12-30",
+        "requires_unwind_if_held": false,
+        "snapshot_crc32c": 2814082243,
+        "sources": {
+          "aaoifi": "COMPLIANT",
+          "cryptohalal": "COMPLIANT",
+          "ifg": "COMPLIANT",
+          "musaffa": "COMPLIANT"
+        },
+        "status": "tradable_green",
+        "symbol": "SOLUSDT"
+      },
+      {
+        "allows_new_buy": true,
+        "covered_sources": 3,
+        "reason_code": "screen_green_3of4_pass",
+        "registry_id": "screened-coins-v1-2026-12-30",
+        "requires_unwind_if_held": false,
+        "snapshot_crc32c": 2814082243,
+        "sources": {
+          "aaoifi": "COMPLIANT",
+          "cryptohalal": "COMPLIANT",
+          "ifg": "UNLISTED",
+          "musaffa": "COMPLIANT"
+        },
+        "status": "tradable_green",
+        "symbol": "PAXGUSDT"
+      }
+    ],
+    "amber_no_new_entries_total": 89,
+    "red_excluded_total": 16,
+    "registry_id": "screened-coins-v1-2026-12-30",
+    "snapshot_crc32c": "a7bb7cc3",
+    "total_audited": 233,
+    "tradable_green_total": 122
+  },
+  "symbol_rules": [
+    {
+      "base_asset": "BTC",
+      "base_asset_precision": 8,
+      "lot_max_qty": 9000.0,
+      "lot_min_qty": 0.00001,
+      "lot_step_size": 0.00001,
+      "max_notional": 9000000.0,
+      "min_notional": 5.0,
+      "order_types": [
+        "LIMIT",
+        "LIMIT_MAKER",
+        "MARKET",
+        "STOP_LOSS",
+        "STOP_LOSS_LIMIT",
+        "TAKE_PROFIT",
+        "TAKE_PROFIT_LIMIT"
+      ],
+      "price_max": 1000000.0,
+      "price_min": 0.01,
+      "price_tick_size": 0.01,
+      "quote_asset": "USDT",
+      "quote_precision": 8,
+      "status": "TRADING",
+      "symbol": "BTCUSDT"
+    },
+    {
+      "base_asset": "STRK",
+      "base_asset_precision": 8,
+      "lot_max_qty": 92141578.0,
+      "lot_min_qty": 0.01,
+      "lot_step_size": 0.01,
+      "max_notional": 9000000.0,
+      "min_notional": 5.0,
+      "order_types": [
+        "LIMIT",
+        "LIMIT_MAKER",
+        "MARKET",
+        "STOP_LOSS",
+        "STOP_LOSS_LIMIT",
+        "TAKE_PROFIT",
+        "TAKE_PROFIT_LIMIT"
+      ],
+      "price_max": 1000.0,
+      "price_min": 0.00001,
+      "price_tick_size": 0.00001,
+      "quote_asset": "USDT",
+      "quote_precision": 8,
+      "status": "TRADING",
+      "symbol": "STRKUSDT"
+    },
+    {
+      "base_asset": "LTC",
+      "base_asset_precision": 8,
+      "lot_max_qty": 90000.0,
+      "lot_min_qty": 0.001,
+      "lot_step_size": 0.001,
+      "max_notional": 9000000.0,
+      "min_notional": 5.0,
+      "order_types": [
+        "LIMIT",
+        "LIMIT_MAKER",
+        "MARKET",
+        "STOP_LOSS",
+        "STOP_LOSS_LIMIT",
+        "TAKE_PROFIT",
+        "TAKE_PROFIT_LIMIT"
+      ],
+      "price_max": 100000.0,
+      "price_min": 0.01,
+      "price_tick_size": 0.01,
+      "quote_asset": "USDT",
+      "quote_precision": 8,
+      "status": "TRADING",
+      "symbol": "LTCUSDT"
+    },
+    {
+      "base_asset": "ETH",
+      "base_asset_precision": 8,
+      "lot_max_qty": 9000.0,
+      "lot_min_qty": 0.0001,
+      "lot_step_size": 0.0001,
+      "max_notional": 9000000.0,
+      "min_notional": 5.0,
+      "order_types": [
+        "LIMIT",
+        "LIMIT_MAKER",
+        "MARKET",
+        "STOP_LOSS",
+        "STOP_LOSS_LIMIT",
+        "TAKE_PROFIT",
+        "TAKE_PROFIT_LIMIT"
+      ],
+      "price_max": 1000000.0,
+      "price_min": 0.01,
+      "price_tick_size": 0.01,
+      "quote_asset": "USDT",
+      "quote_precision": 8,
+      "status": "TRADING",
+      "symbol": "ETHUSDT"
+    },
+    {
+      "base_asset": "SOL",
+      "base_asset_precision": 8,
+      "lot_max_qty": 90000.0,
+      "lot_min_qty": 0.001,
+      "lot_step_size": 0.001,
+      "max_notional": 9000000.0,
+      "min_notional": 5.0,
+      "order_types": [
+        "LIMIT",
+        "LIMIT_MAKER",
+        "MARKET",
+        "STOP_LOSS",
+        "STOP_LOSS_LIMIT",
+        "TAKE_PROFIT",
+        "TAKE_PROFIT_LIMIT"
+      ],
+      "price_max": 10000.0,
+      "price_min": 0.01,
+      "price_tick_size": 0.01,
+      "quote_asset": "USDT",
+      "quote_precision": 8,
+      "status": "TRADING",
+      "symbol": "SOLUSDT"
+    },
+    {
+      "base_asset": "PAXG",
+      "base_asset_precision": 8,
+      "lot_max_qty": 9000.0,
+      "lot_min_qty": 0.0001,
+      "lot_step_size": 0.0001,
+      "max_notional": 9000000.0,
+      "min_notional": 5.0,
+      "order_types": [
+        "LIMIT",
+        "LIMIT_MAKER",
+        "MARKET",
+        "STOP_LOSS",
+        "STOP_LOSS_LIMIT",
+        "TAKE_PROFIT",
+        "TAKE_PROFIT_LIMIT"
+      ],
+      "price_max": 1000000.0,
+      "price_min": 0.01,
+      "price_tick_size": 0.01,
+      "quote_asset": "USDT",
+      "quote_precision": 8,
+      "status": "TRADING",
+      "symbol": "PAXGUSDT"
+    }
+  ]
+}
