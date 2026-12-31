@@ -1589,6 +1589,26 @@ html[data-theme="light"] .data-table td { border-bottom-color: rgba(15, 23, 42, 
               <button class="btn btn-sm" id="btn-restore-backup">Restore Backup</button>
             </div>
           </div>
+          <div class="grp-item" id="upd-row" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="mini-row" style="flex-wrap:wrap;gap:10px;width:100%;">
+              <div>
+                <div style="font-size:12.8px;font-weight:600;display:flex;align-items:center;gap:8px;">
+                  <span>Software Updates</span>
+                  <span class="pill pos" id="upd-status-pill">Up to date · v4.0.0</span>
+                </div>
+                <div style="font-size:11px;color:var(--ink-3);margin-top:2px;" id="upd-summary">Verified automatic updates replace older files cleanly and keep saved records safe.</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btn-check-update">Check for Updates</button>
+                <button class="btn btn-sm btn-filled" id="btn-download-update" hidden>Download Update</button>
+                <button class="btn btn-sm btn-filled" id="btn-install-update" hidden>Install &amp; Restart</button>
+              </div>
+            </div>
+            <div id="upd-progress-wrap" hidden style="width:100%;height:6px;border-radius:999px;background:var(--surface-low);overflow:hidden;">
+              <div id="upd-progress-fill" style="height:100%;width:0%;background:var(--pos);transition:width 180ms ease;"></div>
+            </div>
+            <div id="upd-notes" hidden style="font-size:11px;color:var(--ink-2);line-height:1.45;"></div>
+          </div>
         </div>
       </section>
     </div>
@@ -2698,6 +2718,119 @@ window.addEventListener('beforeunload', saveWorkspace);
     });
   }
 
+  let updPollTimer = null;
+  function renderUpdateStatus(u) {
+    if (!u) return;
+    const pill = document.getElementById('upd-status-pill');
+    const summary = document.getElementById('upd-summary');
+    const notesEl = document.getElementById('upd-notes');
+    const progWrap = document.getElementById('upd-progress-wrap');
+    const progFill = document.getElementById('upd-progress-fill');
+    const btnCheck = document.getElementById('btn-check-update');
+    const btnDl = document.getElementById('btn-download-update');
+    const btnInst = document.getElementById('btn-install-update');
+    if (pill) {
+      if (u.downloading) {
+        pill.textContent = `Downloading ${Math.round(u.downloadProgressPct || 0)}%`;
+        pill.className = 'pill warn';
+      } else if (u.readyToInstall) {
+        pill.textContent = `Ready · v${u.stagedVersion || u.latestVersion}`;
+        pill.className = 'pill pos';
+      } else if (u.updateAvailable) {
+        pill.textContent = `Available · v${u.latestVersion}`;
+        pill.className = 'pill warn';
+      } else {
+        pill.textContent = `Up to date · v${u.currentVersion || '4.0.0'}`;
+        pill.className = 'pill pos';
+      }
+    }
+    if (summary) {
+      if (u.lastError) {
+        summary.textContent = u.lastError;
+      } else if (u.readyToInstall) {
+        summary.textContent = `Version ${u.stagedVersion || u.latestVersion} is verified and ready. A safety backup runs before restart.`;
+      } else if (u.updateAvailable) {
+        summary.textContent = `Version ${u.latestVersion} is ready to download and replaces older files cleanly.`;
+      } else {
+        summary.textContent = `Running SBTA v${u.currentVersion || '4.0.0'}. Verified automatic updates and safe backups enabled.`;
+      }
+    }
+    if (notesEl) {
+      const items = Array.isArray(u.changelog) ? u.changelog.slice(0, 3) : [];
+      notesEl.textContent = items.join(' · ');
+      notesEl.hidden = items.length === 0 || (!u.updateAvailable && !u.readyToInstall);
+    }
+    if (progWrap && progFill) {
+      progWrap.hidden = !u.downloading && !u.readyToInstall;
+      progFill.style.width = `${Math.max(0, Math.min(100, Number(u.downloadProgressPct || 0)))}%`;
+    }
+    if (btnCheck) btnCheck.disabled = Boolean(u.downloading);
+    if (btnDl) {
+      btnDl.hidden = !u.updateAvailable || Boolean(u.readyToInstall);
+      btnDl.disabled = Boolean(u.downloading);
+    }
+    if (btnInst) {
+      btnInst.hidden = !u.readyToInstall;
+      btnInst.disabled = Boolean(u.downloading);
+    }
+    if (u.downloading && !updPollTimer) {
+      updPollTimer = setInterval(async () => {
+        try {
+          const r = await fetch('/api/update/status');
+          if (r.ok) {
+            const st = await r.json();
+            renderUpdateStatus(st);
+            if (!st.downloading && updPollTimer) {
+              clearInterval(updPollTimer);
+              updPollTimer = null;
+            }
+          }
+        } catch (e) {}
+      }, 450);
+    } else if (!u.downloading && updPollTimer) {
+      clearInterval(updPollTimer);
+      updPollTimer = null;
+    }
+  }
+  window.__SBTA_RENDER_UPDATE__ = renderUpdateStatus;
+
+  const chkUpdBtn = document.getElementById('btn-check-update');
+  if (chkUpdBtn) {
+    chkUpdBtn.addEventListener('click', async () => {
+      try {
+        const res = await postJson('/api/update/check', {});
+        renderUpdateStatus(res);
+        showToast(res.updateAvailable ? `Update v${res.latestVersion} found` : (res.lastError || 'Already up to date'));
+      } catch (e) {
+        showToast('Could not check for updates');
+      }
+    });
+  }
+  const dlUpdBtn = document.getElementById('btn-download-update');
+  if (dlUpdBtn) {
+    dlUpdBtn.addEventListener('click', async () => {
+      try {
+        const res = await postJson('/api/update/download', {});
+        renderUpdateStatus(res);
+        showToast('Downloading verified update');
+      } catch (e) {
+        showToast(e.message || 'Download failed');
+      }
+    });
+  }
+  const instUpdBtn = document.getElementById('btn-install-update');
+  if (instUpdBtn) {
+    instUpdBtn.addEventListener('click', async () => {
+      try {
+        const res = await postJson('/api/update/install', {});
+        if (res.ok) showToast('Backup saved. Restarting to finish update');
+        else showToast(res.error || 'Could not install update');
+      } catch (e) {
+        showToast(e.message || 'Could not install update');
+      }
+    });
+  }
+
   // Track user interaction so live SSE ticks never disrupt typing or hovering.
   document.addEventListener('focusin', e => { if (e.target.tagName === 'INPUT') isInteracting = true; });
   document.addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') isInteracting = false; });
@@ -2763,6 +2896,7 @@ window.addEventListener('beforeunload', saveWorkspace);
         }
       }
       if (snap.venue) applyEnv(snap.venue);
+      if (snap.update) renderUpdateStatus(snap.update);
       applyServerSnapshot(snap, false);
       window.__SBTA_LIVE_READY__ = true;
       connectStream();

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/sbta-aras", "crates/sbta-adapters", "crates/sbta-store", "crates/sbta-live"]
 
 [workspace.package]
-version = "0.2.0"
+version = "4.0.0"
 edition = "2021"
 
 [workspace.dependencies]
@@ -21,3 +21,8 @@ crc32c = "0.6"
 axum = { version = "0.7", features = ["ws", "json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 futures-core = "0.3"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+png = "0.17"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tao = "0.30"
+wry = "0.47"

@@ -2,7 +2,31 @@
 name = "sbta-live"
 version.workspace = true
 edition.workspace = true
-description = "SBTA V2 Intelligence core live runner, localhost API daemon, and locked evaluators"
+description = "SBTA desktop application, signed auto-updater, localhost API daemon, and locked evaluators"
+
+[lib]
+name = "sbta_live"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sbta-live"
+path = "src/main.rs"
+
+[[bin]]
+name = "sbta_v2"
+path = "src/bin/sbta_v2.rs"
+
+[[bin]]
+name = "sbta_testnet_probe"
+path = "src/bin/sbta_testnet_probe.rs"
+
+[[bin]]
+name = "sbta_eval"
+path = "src/bin/sbta_eval.rs"
+
+[[bin]]
+name = "sbta_bench"
+path = "src/bin/sbta_bench.rs"
 
 [dependencies]
 sbta-aras = { path = "../sbta-aras" }
@@ -14,4 +38,19 @@ axum.workspace = true
 tokio.workspace = true
 futures-core.workspace = true
 base64.workspace = true
+chrono.workspace = true
 crc32c.workspace = true
+ed25519-dalek.workspace = true
+hex.workspace = true
+png.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+tao.workspace = true
+wry.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winresource = "0.1"

@@ -1,19 +1,24 @@
 {
-  "checks_passed": 27,
-  "checks_total": 27,
-  "frames_captured": 42,
+  "checks_passed": 30,
+  "checks_total": 30,
+  "frames_captured": 44,
   "video_built": true,
-  "video_bytes": 2142319,
+  "video_bytes": 2222089,
   "checks": [
     {
       "name": "cold_boot_health",
       "pass": true,
-      "detail": "slabBytes=150979 (<4MB), crc=f18b15a8, rss=8.5MB (<32MB)"
+      "detail": "version=4.0.0, slabBytes=150979 (<4MB), crc=e176a7b1, rss=42.1MB (<64MB w/ native shell libs)"
+    },
+    {
+      "name": "legacy_v1_cleanup_preserves_vault",
+      "pass": true,
+      "detail": "deleted obsolete gguf/cmm/infer_endpoint while preserving vault/secrets.enc"
     },
     {
       "name": "dark_obsidian_palette",
       "pass": true,
-      "detail": "luma=31.0 |G-B|=3.92"
+      "detail": "luma=30.9 |G-B|=3.92"
     },
     {
       "name": "zero_gap_8cards",
@@ -33,7 +38,7 @@
     {
       "name": "live_sse_ticks_and_state_preservation",
       "pass": true,
-      "detail": "tickSeq 3->6, search='link'"
+      "detail": "tickSeq 4->7, search='link'"
     },
     {
       "name": "portfolio_hover_crosshair",
@@ -73,7 +78,7 @@
     {
       "name": "light_mode_daylight_palette",
       "pass": true,
-      "detail": "light_luma=238.6"
+      "detail": "light_luma=239.5"
     },
     {
       "name": "dom_11class_purity_light",
@@ -98,12 +103,12 @@
     {
       "name": "steady_state_pre_backup_rss",
       "pass": true,
-      "detail": "slab=1394320B (<4MB), rss=24.4MB (<48MB)"
+      "detail": "slab=1480416B (<4MB), rss=54.8MB (<80MB w/ native shell libs)"
     },
     {
       "name": "backup_export_ok",
       "pass": true,
-      "detail": "size=5243657B"
+      "detail": "size=5387469B"
     },
     {
       "name": "backup_fail_closed_and_roundtrip",
@@ -133,12 +138,22 @@
     {
       "name": "concurrent_120_load_stability",
       "pass": true,
-      "detail": "ok=120/120, slab=1482707B (<4MB), rss=76.8MB (<96MB post-4x-backup)"
+      "detail": "ok=120/120, slab=1480416B (<4MB), rss=110.8MB (<128MB post-4x-backup)"
+    },
+    {
+      "name": "updater_tamper_rejected",
+      "pass": true,
+      "detail": "manifestVerified=False, err='manifest digest mismatch'"
+    },
+    {
+      "name": "updater_e2e_check_download_atomic_install",
+      "pass": true,
+      "detail": "ver=4.0.1, backup_exists=True, swapped_bytes=31"
     },
     {
       "name": "restart_full_persistence",
       "pass": true,
-      "detail": "netCap=10250000000, quarantined=False, restart_rss=11.5MB (<32MB)"
+      "detail": "netCap=10250000000, quarantined=False, restart_rss=44.8MB (<64MB w/ native shell libs)"
     }
   ],
   "frames": [
@@ -183,6 +198,8 @@
     "frame_039_overview_8cards_restored.png",
     "frame_040_adaptive_width_1280.png",
     "frame_041_adaptive_width_960.png",
-    "frame_042_after_daemon_restart_reload.png"
+    "frame_042_settings_software_updates_available.png",
+    "frame_043_settings_software_updates_ready.png",
+    "frame_044_after_daemon_restart_reload.png"
   ]
 }

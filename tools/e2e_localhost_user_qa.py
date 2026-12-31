@@ -5,7 +5,10 @@ against a live `sbta_v2 --headless --port 8796 --seed-dummy-qa` process on local
 
 import base64
 import concurrent.futures
+import functools
 import hashlib
+import http.server
+import io
 import json
 import os
 import re
@@ -13,7 +16,9 @@ import shutil
 import socket
 import struct
 import subprocess
+import tarfile
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -224,7 +229,75 @@ def main():
     caught = scan_text(planted)
     assert len(caught) == 11, f"Negative control failed: {caught}"
 
-    tmp_data = Path(tempfile.mkdtemp(prefix="sbta_v2_qa_"))
+    tmp_root = Path(tempfile.mkdtemp(prefix="sbta_v2_qa_"))
+    tmp_data = tmp_root / "v2"
+    tmp_data.mkdir(parents=True, exist_ok=True)
+    # Plant obsolete V1 files + simulated Vault secret to verify non-destructive cleanup on boot.
+    (tmp_root / "models").mkdir(parents=True, exist_ok=True)
+    (tmp_root / "vault").mkdir(parents=True, exist_ok=True)
+    (tmp_root / "models" / "Nanbeige4.3-3B-Q4_K_M.gguf").write_bytes(b"old-gguf")
+    (tmp_root / "models" / "aras-cmm-v1.bin").write_bytes(b"old-cmm")
+    (tmp_root / "vault" / "infer_endpoint.json").write_text("{}", encoding="utf-8")
+    (tmp_root / "vault" / "secrets.enc").write_bytes(b"precious-vault-secret")
+
+    # Build ephemeral local test update server (real Ed25519 signature via sbta-live --sign-manifest).
+    upd_dir = Path(tempfile.mkdtemp(prefix="sbta_upd_srv_"))
+    (upd_dir / "downloads").mkdir(parents=True, exist_ok=True)
+    test_seed_hex = "07" * 32
+    new_bin_bytes = b"#!/bin/sh\necho sbta-live 4.0.1\n"
+    tar_path = upd_dir / "downloads" / "sbta-linux-x64.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        ti = tarfile.TarInfo("sbta-4.0.1-linux-x64/sbta-live")
+        ti.size = len(new_bin_bytes)
+        ti.mode = 0o755
+        tf.addfile(ti, io.BytesIO(new_bin_bytes))
+    tar_sha = hashlib.sha256(tar_path.read_bytes()).hexdigest()
+    unsigned_manifest = upd_dir / "unsigned.json"
+    signed_manifest = upd_dir / "downloads" / "release-manifest.json"
+    unsigned_manifest.write_text(json.dumps({
+        "app": "sbta-live",
+        "version": "4.0.1",
+        "published_at_iso": "2026-12-31T08:00:00Z",
+        "notes": ["Faster local updates", "Verified backup before restart"],
+        "artifacts": [{
+            "name": "sbta-linux-x64.tar.gz",
+            "os": "linux",
+            "arch": "x64",
+            "format": "tar.gz",
+            "size_bytes": tar_path.stat().st_size,
+            "sha256": tar_sha,
+            "url": "/downloads/sbta-linux-x64.tar.gz",
+        }],
+    }), encoding="utf-8")
+    sign_env = dict(os.environ)
+    sign_env["SBTA_SIGN_SEED_HEX"] = test_seed_hex
+    subprocess.run([str(BIN), "--sign-manifest", str(unsigned_manifest), str(signed_manifest)], env=sign_env, check=True, stdout=subprocess.DEVNULL)
+    signed_json_bytes = signed_manifest.read_bytes()
+    test_pubkey_hex = json.loads(signed_json_bytes.decode())["ed25519_pubkey_hex"]
+    tampered_obj = json.loads(signed_json_bytes.decode())
+    tampered_obj["payload"]["version"] = "9.9.9"
+    (upd_dir / "downloads" / "tampered-manifest.json").write_text(json.dumps(tampered_obj), encoding="utf-8")
+    manifest_mode = {"tampered": True}
+
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+        def do_GET(self):
+            if self.path == "/downloads/release-manifest.json" and manifest_mode["tampered"]:
+                data = (upd_dir / "downloads" / "tampered-manifest.json").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            return super().do_GET()
+
+    handler = functools.partial(QuietHandler, directory=str(upd_dir))
+    upd_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    upd_port = upd_srv.server_address[1]
+    threading.Thread(target=upd_srv.serve_forever, daemon=True).start()
+
     chrome_prof = Path(tempfile.mkdtemp(prefix="sbta_v2_chrome_"))
     daemon = None
     chrome = None
@@ -248,8 +321,12 @@ def main():
             raise AssertionError(f"QA CHECK FAILED: {name} ({detail})")
 
     def start_daemon():
+        env = dict(os.environ)
+        env["SBTA_RELEASE_MANIFEST_URL"] = f"http://127.0.0.1:{upd_port}/downloads/release-manifest.json"
+        env["SBTA_UPDATE_PUBKEY_HEX"] = test_pubkey_hex
         return subprocess.Popen(
-            [str(BIN), "--headless", "--port", str(PORT), "--data-dir", str(tmp_data), "--seed-dummy-qa", "--tick-ms", "600"],
+            [str(BIN), "--headless", "--allow-local-update-test", "--port", str(PORT), "--data-dir", str(tmp_data), "--seed-dummy-qa", "--tick-ms", "600"],
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
@@ -257,8 +334,14 @@ def main():
     try:
         daemon = start_daemon()
         health = wait_for(lambda: http_json("/api/health")[1] if http_json("/api/health")[0] == 200 else None, desc="daemon /api/health")
-        assert_check("cold_boot_health", health["ok"] and health["sqliteWalOk"] and health["slabBytes"] < 4 * 1024 * 1024 and health["rssBytes"] < 32 * 1024 * 1024,
-                     f"slabBytes={health['slabBytes']} (<4MB), crc={health['slabCrc32c']}, rss={health['rssBytes']/1048576:.1f}MB (<32MB)")
+        assert_check("cold_boot_health", health["ok"] and health["sqliteWalOk"] and health["slabBytes"] < 4 * 1024 * 1024 and health["rssBytes"] < 64 * 1024 * 1024,
+                     f"version={health.get('version')}, slabBytes={health['slabBytes']} (<4MB), crc={health['slabCrc32c']}, rss={health['rssBytes']/1048576:.1f}MB (<64MB w/ native shell libs)")
+        assert_check("legacy_v1_cleanup_preserves_vault",
+                     not (tmp_root / "models" / "Nanbeige4.3-3B-Q4_K_M.gguf").exists()
+                     and not (tmp_root / "models" / "aras-cmm-v1.bin").exists()
+                     and not (tmp_root / "vault" / "infer_endpoint.json").exists()
+                     and (tmp_root / "vault" / "secrets.enc").read_bytes() == b"precious-vault-secret",
+                     "deleted obsolete gguf/cmm/infer_endpoint while preserving vault/secrets.enc")
 
         chrome = subprocess.Popen([
             CHROME, "--headless=new", "--disable-gpu", "--no-sandbox",
@@ -465,8 +548,8 @@ def main():
         # Steady-state RSS check before 5.24 MB encrypted backup/restore cycles
         h_pre = http_json("/api/health")[1]
         assert_check("steady_state_pre_backup_rss",
-                     h_pre["ok"] and h_pre["slabBytes"] < 4 * 1024 * 1024 and h_pre["rssBytes"] < 48 * 1024 * 1024,
-                     f"slab={h_pre['slabBytes']}B (<4MB), rss={h_pre['rssBytes']/1048576:.1f}MB (<48MB)")
+                     h_pre["ok"] and h_pre["slabBytes"] < 4 * 1024 * 1024 and h_pre["rssBytes"] < 80 * 1024 * 1024,
+                     f"slab={h_pre['slabBytes']}B (<4MB), rss={h_pre['rssBytes']/1048576:.1f}MB (<80MB w/ native shell libs)")
 
         # Encrypted Backup export + tamper fail-closed + state mutation + valid rollback restore
         pre_bkp_cap = http_json("/api/bootstrap")[1]["portfolio"]["netCapitalMicro"]
@@ -503,8 +586,38 @@ def main():
             codes = list(pool.map(hit_ep, range(120)))
         h_post = http_json("/api/health")[1]
         assert_check("concurrent_120_load_stability",
-                     all(c == 200 for c in codes) and h_post["slabBytes"] < 4 * 1024 * 1024 and h_post["rssBytes"] < 96 * 1024 * 1024,
-                     f"ok={sum(c==200 for c in codes)}/120, slab={h_post['slabBytes']}B (<4MB), rss={h_post['rssBytes']/1048576:.1f}MB (<96MB post-4x-backup)")
+                     all(c == 200 for c in codes) and h_post["slabBytes"] < 4 * 1024 * 1024 and h_post["rssBytes"] < 128 * 1024 * 1024,
+                     f"ok={sum(c==200 for c in codes)}/120, slab={h_post['slabBytes']}B (<4MB), rss={h_post['rssBytes']/1048576:.1f}MB (<128MB post-4x-backup)")
+
+        # Software Updates E2E: tamper rejection -> real signed check -> download -> atomic swap
+        st_tamper, tamper_res = http_json("/api/update/check", "POST", {})
+        assert_check("updater_tamper_rejected",
+                     st_tamper == 200 and tamper_res.get("manifestVerified") is False and tamper_res.get("updateAvailable") is False,
+                     f"manifestVerified={tamper_res.get('manifestVerified')}, err='{tamper_res.get('lastError')}'")
+
+        manifest_mode["tampered"] = False
+        cdp.eval("document.getElementById('open-settings-btn').click();")
+        cdp.eval("document.getElementById('btn-check-update').click();")
+        upd_found = wait_for(lambda: (r := http_json("/api/update/status")[1]) if http_json("/api/update/status")[1].get("updateAvailable") else None, timeout=10, desc="updater detects v4.0.1")
+        time.sleep(0.25)
+        upd_hits = scan_text(cdp.eval("document.body.innerText"))
+        assert len(upd_hits) == 0, f"Purity leak in Software Updates UI: {upd_hits}"
+        record_frame("settings_software_updates_available")
+        cdp.eval("document.getElementById('btn-download-update').click();")
+        upd_ready = wait_for(lambda: (r := http_json("/api/update/status")[1]) if http_json("/api/update/status")[1].get("readyToInstall") else None, timeout=10, desc="updater downloads v4.0.1")
+        time.sleep(0.25)
+        record_frame("settings_software_updates_ready")
+        fake_exe = upd_dir / "target-sbta-live"
+        fake_exe.write_bytes(b"old-4.0.0-binary")
+        st_inst, inst_res = http_json("/api/update/install", "POST", {"noRelaunch": True, "overrideTargetExe": str(fake_exe)})
+        assert_check("updater_e2e_check_download_atomic_install",
+                     st_inst == 200
+                     and inst_res.get("ok") is True
+                     and inst_res.get("signatureVerified") is True
+                     and Path(inst_res["backupPath"]).is_file()
+                     and fake_exe.read_bytes() == new_bin_bytes,
+                     f"ver={upd_ready.get('stagedVersion')}, backup_exists={Path(inst_res.get('backupPath', '')).is_file()}, swapped_bytes={len(fake_exe.read_bytes())}")
+        cdp.eval("document.getElementById('back-overview-btn').click();")
 
         # Full daemon restart persistence test
         time.sleep(0.3)
@@ -517,8 +630,8 @@ def main():
                      not boot_restarted["flows"]["hasQuarantined"]
                      and boot_restarted["portfolio"]["netCapitalMicro"] == cap_before + 250_000_000
                      and boot_restarted["workspace"].get("zakatEnabled") is True
-                     and h_restart["rssBytes"] < 32 * 1024 * 1024,
-                     f"netCap={boot_restarted['portfolio']['netCapitalMicro']}, quarantined={boot_restarted['flows']['hasQuarantined']}, restart_rss={h_restart['rssBytes']/1048576:.1f}MB (<32MB)")
+                     and h_restart["rssBytes"] < 64 * 1024 * 1024,
+                     f"netCap={boot_restarted['portfolio']['netCapitalMicro']}, quarantined={boot_restarted['flows']['hasQuarantined']}, restart_rss={h_restart['rssBytes']/1048576:.1f}MB (<64MB w/ native shell libs)")
         cdp.call("Page.navigate", {"url": f"{BASE}/"})
         wait_for(lambda: cdp.eval("window.__SBTA_LIVE_READY__ === true"), timeout=15, desc="UI reload after restart")
         record_frame("after_daemon_restart_reload", 1440, 1280)
@@ -538,7 +651,9 @@ def main():
                 daemon.wait(timeout=5)
             except Exception:
                 daemon.kill()
-        shutil.rmtree(tmp_data, ignore_errors=True)
+        upd_srv.shutdown()
+        shutil.rmtree(tmp_root, ignore_errors=True)
+        shutil.rmtree(upd_dir, ignore_errors=True)
         shutil.rmtree(chrome_prof, ignore_errors=True)
 
     # Compile frames into walkthrough MP4

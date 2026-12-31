@@ -1,0 +1,180 @@
+name: Cross-Platform Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository (SHA-256 safe)
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - name: Install GTK & WebKitGTK development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev dpkg zip
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run unit tests and build Linux x64 release
+        run: |
+          cargo test --workspace
+          cargo build --release --bin sbta-live
+      - name: Build Linux x64 .deb and .tar.gz
+        run: |
+          chmod +x packaging/build_packages.sh
+          SBTA_DEB_ARCH=amd64 SBTA_TAR_ARCH=x64 ./packaging/build_packages.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-installers
+          path: |
+            target/downloads/sbta_*_amd64.deb
+            target/downloads/sbta-linux-x64.tar.gz
+
+  build-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository (SHA-256 safe)
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - name: Install GTK & WebKitGTK development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev dpkg zip
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Linux ARM64 release
+        run: cargo build --release --bin sbta-live
+      - name: Build Linux ARM64 .deb and .tar.gz
+        run: |
+          chmod +x packaging/build_packages.sh
+          SBTA_DEB_ARCH=arm64 SBTA_TAR_ARCH=arm64 ./packaging/build_packages.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-installers
+          path: |
+            target/downloads/sbta_*_arm64.deb
+            target/downloads/sbta-linux-arm64.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository (SHA-256 safe)
+        shell: bash
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows x64 release (static MSVC CRT + embedded icon)
+        shell: pwsh
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          if (-not $env:RC_PATH) {
+            $rcExe = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "rc.exe" -Recurse -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\rc\.exe$' } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if ($rcExe) { $env:RC_PATH = $rcExe.FullName }
+          }
+          cargo build --release --target x86_64-pc-windows-msvc --bin sbta-live
+          New-Item -ItemType Directory -Force -Path target\release | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\sbta-live.exe target\release\sbta-live.exe -Force
+      - name: Verify PE header and embedded icon
+        shell: pwsh
+        run: |
+          @'
+          import struct, sys
+          data = open("target/release/sbta-live.exe", "rb").read()
+          assert data[:2] == b"MZ", "invalid MZ header"
+          pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+          assert data[pe_off:pe_off+4] == b"PE\x00\x00", "invalid PE signature"
+          _, nsec, _, _, _, opt_sz, _ = struct.unpack_from("<HHIIIHH", data, pe_off+4)
+          opt_off = pe_off + 24
+          magic = struct.unpack_from("<H", data, opt_off)[0]
+          dd_off = opt_off + (112 if magic == 0x20B else 96)
+          rsrc_rva, rsrc_sz = struct.unpack_from("<II", data, dd_off + 16)
+          assert rsrc_rva and rsrc_sz, "missing resource directory"
+          print("Windows PE + icon resource verified OK")
+          '@ | python -
+      - name: Build Windows Setup Wizard (.exe)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          New-Item -ItemType Directory -Force -Path target\downloads | Out-Null
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          & $iscc "/DMyAppVersion=$ver" '/Otarget\downloads' 'packaging\windows\sbta-setup.iss'
+          Get-ChildItem target\downloads
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: target/downloads/SBTA-*-Windows-x64-Setup.exe
+
+  build-macos-arm64:
+    runs-on: macos-14
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository (SHA-256 safe)
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Build macOS Apple Silicon (arm64) release
+        run: cargo build --release --target aarch64-apple-darwin --bin sbta-live
+      - name: Package macOS ARM64 .dmg
+        run: |
+          chmod +x packaging/macos/build_dmg.sh
+          ./packaging/macos/build_dmg.sh arm64 target/aarch64-apple-darwin/release/sbta-live
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-installer
+          path: target/downloads/SBTA-*-macOS-arm64.dmg
+
+  build-macos-intel:
+    runs-on: macos-14
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository (SHA-256 safe)
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - name: Build macOS Intel (x86_64) release
+        run: cargo build --release --target x86_64-apple-darwin --bin sbta-live
+      - name: Package macOS Intel .dmg
+        run: |
+          chmod +x packaging/macos/build_dmg.sh
+          ./packaging/macos/build_dmg.sh x86_64 target/x86_64-apple-darwin/release/sbta-live
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-x86_64-installer
+          path: target/downloads/SBTA-*-macOS-x86_64.dmg
+
+  publish-release:
+    needs: [build-linux, build-linux-arm64, build-windows, build-macos-arm64, build-macos-intel]
+    if: (!cancelled()) && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
