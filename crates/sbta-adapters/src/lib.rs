@@ -12,17 +12,21 @@ pub use hardening::{
     DEFAULT_FEED_STALE_MS, LIVE_BASE_URL,
 };
 pub use live_http::{
-    base_url_for_venue, compute_atr_14_and_levels, fetch_all_approved_recent_trades,
-    fetch_approved_market_snapshots, fetch_approved_market_snapshots_with_transport,
+    auto_detect_and_verify_account, auto_detect_and_verify_account_with_transports,
+    base_url_for_venue, compute_atr_14_and_levels, compute_kline_microstructure,
+    fetch_all_approved_recent_trades, fetch_approved_historical_context,
+    fetch_approved_historical_context_with_transport, fetch_approved_market_snapshots,
+    fetch_approved_market_snapshots_full, fetch_approved_market_snapshots_with_transport,
     fetch_outbound_ipv4, fetch_outbound_ipv4_with_transport, fetch_recent_trades,
     fetch_recent_trades_with_transport, generate_client_order_id, is_approved_halal_pair,
-    parse_and_validate_ipv4, redact_secrets, send_telegram_alert,
+    parse_and_validate_ipv4, probe_public_server_clock, redact_secrets, send_telegram_alert,
     send_telegram_alert_with_transport, submit_spot_market_order_idempotent,
     submit_spot_market_order_idempotent_with_transport, use_env_proxy, verify_and_fetch_account,
-    verify_and_fetch_account_with_transport, ApprovedCoinMarketSnapshot, ExchangeTransport,
-    ReqwestTransport, SpotAssetBalance, SpotMarketOrderOutcome, SpotMarketOrderRequest,
-    SpotOrderExecutionReceipt, VerifiedSpotAccount, APPROVED_HALAL_SYMBOLS, AWS_CHECKIP_URL,
-    DEFAULT_HTTP_TIMEOUT_SECS, IPIFY_IPV4_URL,
+    verify_and_fetch_account_with_transport, ApprovedCoinMarketSnapshot, BookTickerQuote,
+    CoinHistoricalContext, ExchangeTransport, KlineMicrostructureSummary, ReqwestTransport,
+    SpotAssetBalance, SpotMarketOrderOutcome, SpotMarketOrderRequest, SpotOrderExecutionReceipt,
+    VerifiedSpotAccount, APPROVED_HALAL_SYMBOLS, AWS_CHECKIP_URL, DEFAULT_HTTP_TIMEOUT_SECS,
+    IPIFY_IPV4_URL,
 };
 
 use hmac::{Hmac, Mac};
@@ -761,7 +765,39 @@ pub fn parse_symbol_rules(v: &Value, symbol: &str) -> Result<SymbolRules, Adapte
     Ok(rules)
 }
 
-pub fn parse_klines(v: &Value) -> Result<Vec<sbta_aras::Bar>, AdapterError> {
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExtendedKlineBar {
+    pub open_time_ms: u64,
+    pub close_time_ms: u64,
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: f64,
+    pub quote_volume: f64,
+    pub trade_count: u64,
+    pub taker_buy_base_volume: f64,
+    pub taker_buy_quote_volume: f64,
+}
+
+impl ExtendedKlineBar {
+    pub fn to_aras_bar(&self) -> sbta_aras::Bar {
+        sbta_aras::Bar {
+            open_time_ms: self.open_time_ms,
+            close_time_ms: self.close_time_ms,
+            open: self.open,
+            high: self.high,
+            low: self.low,
+            close: self.close,
+            volume: self.volume,
+        }
+    }
+}
+
+/// Parses Binance `/api/v3/klines` arrays including indices `8` (`trade_count`),
+/// `9` (`taker_buy_base_volume`), and `10` (`taker_buy_quote_volume`) when present,
+/// while remaining backward-compatible with 7-column test klines.
+pub fn parse_extended_klines(v: &Value) -> Result<Vec<ExtendedKlineBar>, AdapterError> {
     let arr = v
         .as_array()
         .ok_or_else(|| AdapterError::Parse("klines: expected array".to_string()))?;
@@ -780,9 +816,37 @@ pub fn parse_klines(v: &Value) -> Result<Vec<sbta_aras::Bar>, AdapterError> {
         let high = value_to_f64(&cols[2], "klines.high")?;
         let low = value_to_f64(&cols[3], "klines.low")?;
         let close = value_to_f64(&cols[4], "klines.close")?;
-        let volume = value_to_f64(&cols[5], "klines.volume")?;
+        let volume = value_to_f64(&cols[5], "klines.volume")?.max(0.0);
         let close_time_ms = value_to_u64(&cols[6], "klines.closeTime")?;
-        bars.push(sbta_aras::Bar {
+        let quote_volume = cols
+            .get(7)
+            .and_then(|x| value_to_f64(x, "klines.quoteVolume").ok())
+            .filter(|q| *q >= 0.0)
+            .unwrap_or(volume * close.max(0.0));
+        let trade_count = cols
+            .get(8)
+            .and_then(|x| value_to_u64(x, "klines.tradeCount").ok())
+            .unwrap_or(0);
+        let taker_buy_base_volume = cols
+            .get(9)
+            .and_then(|x| value_to_f64(x, "klines.takerBuyBase").ok())
+            .filter(|tb| *tb >= 0.0)
+            .map(|tb| if volume > 0.0 { tb.min(volume) } else { tb })
+            .unwrap_or(volume * 0.5);
+        let taker_buy_quote_volume = cols
+            .get(10)
+            .and_then(|x| value_to_f64(x, "klines.takerBuyQuote").ok())
+            .filter(|tq| *tq >= 0.0)
+            .map(|tq| {
+                if quote_volume > 0.0 {
+                    tq.min(quote_volume)
+                } else {
+                    tq
+                }
+            })
+            .unwrap_or(quote_volume * 0.5);
+
+        bars.push(ExtendedKlineBar {
             open_time_ms,
             close_time_ms,
             open,
@@ -790,9 +854,75 @@ pub fn parse_klines(v: &Value) -> Result<Vec<sbta_aras::Bar>, AdapterError> {
             low,
             close,
             volume,
+            quote_volume,
+            trade_count,
+            taker_buy_base_volume,
+            taker_buy_quote_volume,
         });
     }
     Ok(bars)
+}
+
+pub fn parse_klines(v: &Value) -> Result<Vec<sbta_aras::Bar>, AdapterError> {
+    let ext = parse_extended_klines(v)?;
+    Ok(ext.iter().map(ExtendedKlineBar::to_aras_bar).collect())
+}
+
+pub fn parse_book_ticker_value(
+    v: &Value,
+    default_symbol: &str,
+) -> Result<BookTickerQuote, AdapterError> {
+    let symbol = v
+        .get("symbol")
+        .and_then(Value::as_str)
+        .unwrap_or(default_symbol)
+        .trim()
+        .to_ascii_uppercase();
+    let bid_price = v
+        .get("bidPrice")
+        .ok_or_else(|| AdapterError::Parse("bookTicker: missing bidPrice".to_string()))
+        .and_then(|x| value_to_f64(x, "bookTicker.bidPrice"))?;
+    let ask_price = v
+        .get("askPrice")
+        .ok_or_else(|| AdapterError::Parse("bookTicker: missing askPrice".to_string()))
+        .and_then(|x| value_to_f64(x, "bookTicker.askPrice"))?;
+    if bid_price <= 0.0 || ask_price <= 0.0 || ask_price < bid_price {
+        return Err(AdapterError::Parse(
+            "bookTicker: invalid bid/ask prices".to_string(),
+        ));
+    }
+    let bid_qty = v
+        .get("bidQty")
+        .and_then(|x| value_to_f64(x, "bookTicker.bidQty").ok())
+        .unwrap_or(0.0)
+        .max(0.0);
+    let ask_qty = v
+        .get("askQty")
+        .and_then(|x| value_to_f64(x, "bookTicker.askQty").ok())
+        .unwrap_or(0.0)
+        .max(0.0);
+    let mid_price = 0.5 * (bid_price + ask_price);
+    let spread_bps = if mid_price > 0.0 {
+        (((ask_price - bid_price) / mid_price) * 10_000.0).max(0.0)
+    } else {
+        0.0
+    };
+    let tot_qty = bid_qty + ask_qty;
+    let orderbook_imbalance = if tot_qty > 1e-12 {
+        ((bid_qty - ask_qty) / tot_qty).clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    Ok(BookTickerQuote {
+        symbol,
+        bid_price,
+        bid_qty,
+        ask_price,
+        ask_qty,
+        mid_price,
+        spread_bps,
+        orderbook_imbalance,
+    })
 }
 
 #[cfg(test)]

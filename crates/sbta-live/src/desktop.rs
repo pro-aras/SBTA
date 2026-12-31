@@ -11,7 +11,7 @@ use crate::updater::{
     install_staged_update, run_isolated_update_simulation, schedule_relaunch,
     start_update_download, status_json_value, sweep_legacy_v1_artifacts, APP_VERSION,
 };
-use crate::window::launch_native_window;
+use crate::window::launch_native_window_with_geometry_and_data_dir;
 use axum::{
     extract::{DefaultBodyLimit, Path as AxumPath, Query, State},
     http::{header, StatusCode},
@@ -25,28 +25,33 @@ use axum::{
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use chrono::{Datelike, TimeZone, Utc};
 use sbta_adapters::{
-    fetch_all_approved_recent_trades, fetch_approved_market_snapshots, fetch_outbound_ipv4,
-    generate_client_order_id, is_approved_halal_pair, send_telegram_alert,
+    auto_detect_and_verify_account, fetch_all_approved_recent_trades,
+    fetch_approved_historical_context, fetch_approved_market_snapshots_full, fetch_outbound_ipv4,
+    generate_client_order_id,
+    is_approved_halal_pair, probe_public_server_clock, send_telegram_alert,
     submit_spot_market_order_idempotent, verify_and_fetch_account, AdapterError,
     ApprovedCoinMarketSnapshot, ExchangeTradeFill, SpotMarketOrderOutcome, SpotMarketOrderRequest,
     VerifiedSpotAccount,
 };
 use sbta_aras::{
-    driver_copy::{compose_driver_headline, DriverSnapshot},
-    news::ThreeScaleNewsGraph,
-    Aras, ArasConfig, Bar, JournalEntry,
+    canonical_halal_symbol, news::ThreeScaleNewsGraph, ActivityKind, Aras, ArasConfig, Bar,
+    CalibrationRuntimeStatus, CalibrationStage, DecisionCycleReport, EmergencyFloorAlert,
+    JournalEntry, MarketWatchInput, SituationalCoinInput, DECISION_INTERVAL_SECS,
 };
 use sbta_store::{
-    create_encrypted_backup, format_micro_usd, has_v1_migrated, migrate_v1_for_data_dir,
-    now_unix_ms, render_monthly_statement_csv, render_monthly_statement_pdf, render_zakat_csv,
-    render_zakat_pdf, restore_encrypted_backup,
+    compute_hijri_calendar, create_encrypted_backup, format_iso_utc_ms, format_micro_usd,
+    has_v1_migrated, migrate_v1_for_data_dir, now_unix_ms, render_monthly_statement_csv,
+    render_monthly_statement_pdf, render_zakat_csv, render_zakat_pdf, restore_encrypted_backup,
+    validate_card_order,
     zakat::{
         compute_zakat_report, purification_from_compliance_flip, GOLD_85G_DEFAULT_MICRO,
         SILVER_595G_DEFAULT_MICRO,
     },
-    BalanceFlowRecord, ComplianceFlipEvent, CredentialVault, EquityPointRow, FlowClassification,
-    FlowStatus, LedgerFillRow, MonthlyStatementRow, NisabStandard, PortfolioHoldingRow,
-    SqliteStore, SyncCursor, ThreeTierReconciler, VaultConnectionSummary, VenueMode, ZakatBasis,
+    BalanceFlowRecord, ComplianceFlipEvent, CredentialVault, DecisionCycleRow, EquityPointRow,
+    FlowClassification, FlowStatus, LedgerFillRow, MonthlyStatementRow, NisabStandard,
+    NotificationAction, NotificationUpsert, PortfolioHoldingRow, SqliteStore, SyncCursor,
+    ThreeTierReconciler, VaultConnectionSummary, VenueMode, WindowGeometry, WorkspacePrefs,
+    WorkspacePrefsPatch, ZakatBasis, DEFAULT_CARD_ORDER,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -234,12 +239,27 @@ impl CalibrationState {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ActivityEventView {
+    id: String,
     ts_ms: i64,
     kind: String,
+    activity_kind: ActivityKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     sym: Option<String>,
     title: String,
     detail: String,
+    signal: String,
+    status: String,
+    drivers: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HaltedOrderRecord {
+    symbol: String,
+    side: String,
+    client_order_id: String,
+    halted_ts_ms: i64,
+    reason: String,
 }
 
 struct AppInner {
@@ -266,13 +286,22 @@ struct AppInner {
     elapsed_lunar_days: u32,
     last_flow_label: String,
     workspace: Value,
+    prefs: WorkspacePrefs,
     outbound_ip: String,
     v1_migrated: bool,
     calibration: CalibrationState,
     last_cycle_ms: i64,
+    last_market_poll_ms: i64,
+    last_history_refresh_ms: i64,
+    last_clock_offset_ms: i64,
     orders_executed: u64,
     live_confirmed_session: bool,
     activity_events: Vec<ActivityEventView>,
+    /// Anchored protective floors for held Spot positions (ratchet up only, never follow price down).
+    held_floors: BTreeMap<String, f64>,
+    /// Per-symbol fail-closed execution halt set whenever an order outcome is ambiguous/failed,
+    /// blocking any repeat `BUY`/`SELL` on that symbol until a clean account + trade sync reconciles it.
+    halted_order_symbols: BTreeMap<String, HaltedOrderRecord>,
 }
 
 #[derive(Clone)]
@@ -281,6 +310,8 @@ pub struct SharedState {
     vault: Arc<Mutex<CredentialVault>>,
     update_store: Arc<Mutex<SqliteStore>>,
     calib_gate: Arc<tokio::sync::Mutex<()>>,
+    /// Serializes live market polls so overlapping polls can never double-submit Spot orders.
+    poll_gate: Arc<tokio::sync::Mutex<()>>,
     data_dir: PathBuf,
     seed_dummy_qa: bool,
     allow_local_update_test: bool,
@@ -301,8 +332,15 @@ fn era_for_venue(venue: VenueMode, seed_dummy_qa: bool) -> String {
     } else {
         match venue {
             VenueMode::Live => "live".to_string(),
-            VenueMode::Testnet => "testnet".to_string(),
+            VenueMode::Testnet => "paper".to_string(),
         }
+    }
+}
+
+fn venue_display_label(venue: VenueMode) -> &'static str {
+    match venue {
+        VenueMode::Live => "Live",
+        VenueMode::Testnet => "Spot Testnet",
     }
 }
 
@@ -317,7 +355,7 @@ fn parse_venue_str(raw: &str) -> Result<VenueMode, String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "testnet" | "paper" | "binance_testnet" => Ok(VenueMode::Testnet),
         "live" | "mainnet" | "official" | "binance" => Ok(VenueMode::Live),
-        _ => Err("Select either 'testnet' or 'live' as the exchange venue.".to_string()),
+        _ => Err("Provide a valid Binance Spot API key and secret.".to_string()),
     }
 }
 
@@ -329,12 +367,20 @@ fn clean_ui_text(raw: &str) -> String {
         .replace('\u{2013}', " - ")
         .replace('_', " ");
     for (needle, repl) in [
+        ("Auto-Detected", "Verified"),
+        ("auto-detected", "verified"),
+        ("No manual dropdown", "Automatic venue check"),
+        ("no manual dropdown", "automatic venue check"),
         ("bps", "basis points"),
         ("BPS", "basis points"),
         ("SQLite", "local storage"),
         ("sqlite", "local storage"),
         ("CRC32C", "integrity check"),
-        ("-2015", "key or IP permission error"),
+        ("OU-Kalman", "adaptive model"),
+        ("Laplace-RLS", "probability calibrator"),
+        ("Brier", "calibration score"),
+        ("ECE", "calibration alignment"),
+        ("-2015", "key or IP permission notice"),
         ("127.0.0.1", "localhost"),
         ("200 OK", "verified"),
     ] {
@@ -395,6 +441,7 @@ fn friendly_adapter_error(err: &AdapterError) -> String {
 }
 
 fn default_workspace(paused: bool, stmt_month: &str) -> Value {
+    let card_order: Vec<&str> = DEFAULT_CARD_ORDER.to_vec();
     json!({
         "view": "overview",
         "themeMode": "dark",
@@ -410,8 +457,33 @@ fn default_workspace(paused: bool, stmt_month: &str) -> Value {
         "stmtMonth": stmt_month,
         "coinFilter": "all",
         "coinSearch": "",
-        "actFilter": "all"
+        "actFilter": "all",
+        "user_name": "",
+        "userName": "",
+        "card_order": card_order,
+        "cardOrder": card_order,
+        "collapsed_groups": {},
+        "collapsedGroups": {}
     })
+}
+
+fn mirror_prefs_into_workspace(ws: &mut Value, prefs: &WorkspacePrefs, paused: bool) {
+    if !ws.is_object() {
+        *ws = default_workspace(paused, &current_utc_month_key(now_unix_ms()));
+    }
+    if let Some(obj) = ws.as_object_mut() {
+        obj.insert("paused".to_string(), Value::Bool(paused));
+        obj.insert("user_name".to_string(), Value::String(prefs.user_name.clone()));
+        obj.insert("userName".to_string(), Value::String(prefs.user_name.clone()));
+        if let Ok(order_val) = serde_json::to_value(&prefs.card_order) {
+            obj.insert("card_order".to_string(), order_val.clone());
+            obj.insert("cardOrder".to_string(), order_val);
+        }
+        if let Ok(groups_val) = serde_json::to_value(&prefs.collapsed_groups) {
+            obj.insert("collapsed_groups".to_string(), groups_val.clone());
+            obj.insert("collapsedGroups".to_string(), groups_val);
+        }
+    }
 }
 
 fn seed_quotes() -> BTreeMap<String, CoinQuote> {
@@ -635,22 +707,40 @@ fn flow_class_label(cls: FlowClassification) -> &'static str {
     }
 }
 
-fn push_activity_event(st: &mut AppInner, kind: &str, title: &str, detail: &str) {
-    let norm_kind = match kind.trim().to_ascii_lowercase().as_str() {
-        "trade" => "trade",
-        "hold" => "hold",
+fn legacy_kind_for_activity(ak: ActivityKind) -> &'static str {
+    match ak {
+        ActivityKind::TradeBuy | ActivityKind::TradeSell => "trade",
+        ActivityKind::Holding => "hold",
         _ => "watch",
-    };
-    let sym = APPROVED_COINS
-        .iter()
-        .find(|&&c| title.contains(c) || detail.contains(c))
-        .map(|s| (*s).to_string());
+    }
+}
+
+fn push_activity_event_typed(
+    st: &mut AppInner,
+    activity_kind: ActivityKind,
+    focus_symbol: Option<&str>,
+    title: &str,
+    detail: &str,
+    drivers: Vec<String>,
+) {
+    let ts = now_unix_ms();
+    let canon_sym = focus_symbol
+        .and_then(canonical_halal_symbol)
+        .map(str::to_string);
+    let clean_title = clean_ui_text(title);
+    let clean_detail = clean_ui_text(detail);
+    let clean_drivers: Vec<String> = drivers.iter().map(|d| clean_ui_text(d)).collect();
     let ev = ActivityEventView {
-        ts_ms: now_unix_ms(),
-        kind: norm_kind.to_string(),
-        sym,
-        title: clean_ui_text(title),
-        detail: clean_ui_text(detail),
+        id: format!("ev_{ts}_{}", st.activity_events.len() + 1),
+        ts_ms: ts,
+        kind: legacy_kind_for_activity(activity_kind).to_string(),
+        activity_kind,
+        sym: canon_sym,
+        title: clean_title,
+        detail: clean_detail,
+        signal: activity_kind.display_label().to_string(),
+        status: activity_kind.display_label().to_string(),
+        drivers: clean_drivers,
     };
     st.activity_events.insert(0, ev);
     if st.activity_events.len() > 40 {
@@ -658,34 +748,335 @@ fn push_activity_event(st: &mut AppInner, kind: &str, title: &str, detail: &str)
     }
 }
 
-fn derive_activity_events(st: &AppInner) -> Vec<ActivityEventView> {
-    let mut out = st.activity_events.clone();
+fn push_activity_event(st: &mut AppInner, kind: &str, title: &str, detail: &str) {
+    let ak = match kind.trim().to_ascii_lowercase().as_str() {
+        "trade_buy" => ActivityKind::TradeBuy,
+        "trade_sell" => ActivityKind::TradeSell,
+        "trade" => {
+            if title.to_ascii_lowercase().contains("sell") || title.to_ascii_lowercase().contains("sold") {
+                ActivityKind::TradeSell
+            } else {
+                ActivityKind::TradeBuy
+            }
+        }
+        "hold" => ActivityKind::Holding,
+        "calibrating" => ActivityKind::Calibrating,
+        "sync" | "reconciling" => ActivityKind::Reconciling,
+        "paused" => ActivityKind::Paused,
+        "shield" => ActivityKind::Shield,
+        "learning" => ActivityKind::Learning,
+        _ => ActivityKind::Scanning,
+    };
+    // Only attach a focus coin on single-coin trade/holding items — never on system-wide sync/calibration/pause!
+    let focus_sym = match ak {
+        ActivityKind::TradeBuy
+        | ActivityKind::TradeSell
+        | ActivityKind::Holding
+        | ActivityKind::EntryReady => APPROVED_COINS
+            .iter()
+            .copied()
+            .find(|&c| title.split_whitespace().any(|w| w.trim_matches(|ch: char| !ch.is_ascii_alphabetic()) == c)),
+        _ => None,
+    };
+    push_activity_event_typed(st, ak, focus_sym, title, detail, Vec::new());
+}
+
+fn build_calibration_status_json(cs: &CalibrationRuntimeStatus, clock_offset_ms: i64) -> Value {
+    let started_utc = if cs.started_ts_ms > 0 {
+        Value::String(format_iso_utc_ms(cs.started_ts_ms as i64))
+    } else {
+        Value::Null
+    };
+    let completed_utc = cs
+        .completed_ts_ms
+        .filter(|t| *t > 0)
+        .map(|t| Value::String(format_iso_utc_ms(t as i64)))
+        .unwrap_or(Value::Null);
+    let headline = clean_ui_text(&cs.headline);
+    let detail = clean_ui_text(&cs.detail);
+    let stage_label = clean_ui_text(&cs.stage_label);
+    json!({
+        "run_id": cs.run_id,
+        "runId": cs.run_id,
+        "active": cs.active,
+        "trigger": cs.trigger,
+        "stage": cs.stage.as_str(),
+        "stage_label": stage_label,
+        "stageLabel": stage_label,
+        "progress_pct": cs.progress_pct,
+        "progressPct": cs.progress_pct,
+        "headline": headline,
+        "detail": detail,
+        "started_at_utc": started_utc,
+        "startedAtUtc": started_utc,
+        "completed_at_utc": completed_utc,
+        "completedAtUtc": completed_utc,
+        "watched_streams": cs.watched_streams,
+        "bars_verified": cs.bars_verified,
+        "regime_atoms_preserved": cs.regime_atoms_preserved,
+        "learned_updates_preserved": cs.learned_updates_preserved,
+        "clock_offset_ms": clock_offset_ms
+    })
+}
+
+fn build_live_activity_json(st: &AppInner, api_key_connected: bool, now_ms: i64) -> Value {
+    let market_inputs: Vec<MarketWatchInput> = APPROVED_COINS
+        .iter()
+        .filter_map(|sym| {
+            st.quotes.get(*sym).map(|q| MarketWatchInput {
+                symbol: (*sym).to_string(),
+                price: (q.price_micro as f64) / 1_000_000.0,
+                chg_pct: q.chg_pct,
+                floor_price: q.floor_usd,
+                target_price: q.target_usd,
+                is_held: st.holdings.iter().any(|h| h.sym == *sym && h.qty > 0.0),
+            })
+        })
+        .collect();
+
+    let poll_secs = if st.seed_dummy_qa { 3 } else { 20 };
+    let last_poll = if st.last_market_poll_ms > 0 {
+        st.last_market_poll_ms as u64
+    } else {
+        st.last_cycle_ms.max(0) as u64
+    };
+    let live_snap = st.aras.live_activity_with_market(
+        now_ms.max(1) as u64,
+        last_poll,
+        poll_secs,
+        900,
+        api_key_connected || st.seed_dummy_qa,
+        &market_inputs,
+    );
+
+    let watching_json: Vec<Value> = live_snap
+        .watching
+        .iter()
+        .map(|w| {
+            let status_clean = clean_ui_text(&w.status_label);
+            json!({
+                "symbol": w.symbol,
+                "sym": w.symbol,
+                "name": w.name,
+                "price": w.price,
+                "chg_pct": w.chg_pct,
+                "chgPct": w.chg_pct,
+                "readiness_pct": w.readiness_pct,
+                "readinessPct": w.readiness_pct,
+                "floor_price": w.floor_price,
+                "floorPrice": w.floor_price,
+                "target_price": w.target_price,
+                "targetPrice": w.target_price,
+                "is_held": w.is_held,
+                "isHeld": w.is_held,
+                "bars_warmed": w.bars_warmed,
+                "status_label": status_clean,
+                "statusLabel": status_clean
+            })
+        })
+        .collect();
+
+    // Combine Aras timeline items, daemon operational events, and settled ledger fills.
+    let mut combined_events: Vec<(i64, String, Value)> = Vec::new();
+    let mut push_unique_event = |ts_ms: i64, dedup_sig: String, val: Value| {
+        if !combined_events.iter().any(|(_, sig, _)| sig == &dedup_sig) {
+            combined_events.push((ts_ms, dedup_sig, val));
+        }
+    };
+
+    for item in &live_snap.events {
+        let ts = item.ts_ms as i64;
+        let utc = format_iso_utc_ms(ts);
+        let title = clean_ui_text(&item.title);
+        let detail = clean_ui_text(&item.detail);
+        let sig = clean_ui_text(&item.signal);
+        let status = clean_ui_text(&item.status);
+        let drivers: Vec<String> = item.drivers.iter().map(|d| clean_ui_text(d)).collect();
+        let focus = item
+            .focus_symbol
+            .as_deref()
+            .and_then(canonical_halal_symbol)
+            .map(str::to_string);
+        push_unique_event(
+            ts,
+            format!("{ts}:{title}"),
+            json!({
+                "id": item.id,
+                "ts_ms": ts,
+                "tsMs": ts,
+                "created_at_utc": utc,
+                "createdAtUtc": utc,
+                "kind": legacy_kind_for_activity(item.activity_kind),
+                "activity_kind": item.activity_kind.as_str(),
+                "activityKind": item.activity_kind.as_str(),
+                "kind_label": item.activity_kind.display_label(),
+                "focus_symbol": focus,
+                "focusSymbol": focus,
+                "sym": focus,
+                "title": title,
+                "detail": detail,
+                "signal": sig,
+                "status": status,
+                "drivers": drivers
+            }),
+        );
+    }
+
+    for ev in &st.activity_events {
+        let utc = format_iso_utc_ms(ev.ts_ms);
+        let title = clean_ui_text(&ev.title);
+        let detail = clean_ui_text(&ev.detail);
+        let focus = ev
+            .sym
+            .as_deref()
+            .and_then(canonical_halal_symbol)
+            .map(str::to_string);
+        push_unique_event(
+            ev.ts_ms,
+            format!("{}:{title}", ev.ts_ms),
+            json!({
+                "id": ev.id,
+                "ts_ms": ev.ts_ms,
+                "tsMs": ev.ts_ms,
+                "created_at_utc": utc,
+                "createdAtUtc": utc,
+                "kind": ev.kind,
+                "activity_kind": ev.activity_kind.as_str(),
+                "activityKind": ev.activity_kind.as_str(),
+                "kind_label": ev.activity_kind.display_label(),
+                "focus_symbol": focus,
+                "focusSymbol": focus,
+                "sym": focus,
+                "title": title,
+                "detail": detail,
+                "signal": clean_ui_text(&ev.signal),
+                "status": clean_ui_text(&ev.status),
+                "drivers": ev.drivers
+            }),
+        );
+    }
+
     if let Ok(fills) = st.store.list_fills(&st.era, 20) {
         for f in fills {
-            let base = f.symbol.strip_suffix("USDT").unwrap_or(&f.symbol);
-            let side_label = if f.side.eq_ignore_ascii_case("sell") {
-                "Sold"
-            } else {
-                "Bought"
+            let Some(base) = canonical_halal_symbol(&f.symbol) else {
+                continue;
             };
+            let is_sell = f.side.eq_ignore_ascii_case("sell");
+            let ak = if is_sell {
+                ActivityKind::TradeSell
+            } else {
+                ActivityKind::TradeBuy
+            };
+            let side_label = if is_sell { "Sold" } else { "Bought" };
             let qty = (f.qty_micro as f64) / 1_000_000.0;
             let gross = format_micro_usd(f.gross_micro);
-            let title = format!("{side_label} {base} ({gross})");
+            let title = clean_ui_text(&format!("{side_label} {base} ({gross})"));
             let detail = clean_ui_text(&format!("Qty {qty:.6} {base} · {}", f.reason));
-            if !out.iter().any(|e| e.ts_ms == f.ts_ms && e.title == title) {
-                out.push(ActivityEventView {
-                    ts_ms: f.ts_ms,
-                    kind: "trade".to_string(),
-                    sym: Some(base.to_string()),
-                    title,
-                    detail,
-                });
+            let utc = format_iso_utc_ms(f.ts_ms);
+            push_unique_event(
+                f.ts_ms,
+                format!("{}:{title}", f.ts_ms),
+                json!({
+                    "id": format!("fill_{}_{}", st.era, f.fill_id),
+                    "ts_ms": f.ts_ms,
+                    "tsMs": f.ts_ms,
+                    "created_at_utc": utc,
+                    "createdAtUtc": utc,
+                    "kind": "trade",
+                    "activity_kind": ak.as_str(),
+                    "activityKind": ak.as_str(),
+                    "kind_label": ak.display_label(),
+                    "focus_symbol": base,
+                    "focusSymbol": base,
+                    "sym": base,
+                    "title": title,
+                    "detail": detail,
+                    "signal": gross,
+                    "status": "Filled",
+                    "drivers": ["1x Halal Spot"]
+                }),
+            );
+        }
+    }
+
+    if let Ok(recent_j) = st.store.recent_journal(&st.era, 20) {
+        for j in &recent_j {
+            if let Some(item) = st.aras.journal_entry_activity(j) {
+                let ts = item.ts_ms as i64;
+                let utc = format_iso_utc_ms(ts);
+                let title = clean_ui_text(&item.title);
+                let detail = clean_ui_text(&item.detail);
+                let focus = item
+                    .focus_symbol
+                    .as_deref()
+                    .and_then(canonical_halal_symbol)
+                    .map(str::to_string);
+                let drivers: Vec<String> = item.drivers.iter().map(|d| clean_ui_text(d)).collect();
+                push_unique_event(
+                    ts,
+                    format!("{ts}:{title}"),
+                    json!({
+                        "id": item.id,
+                        "ts_ms": ts,
+                        "tsMs": ts,
+                        "created_at_utc": utc,
+                        "createdAtUtc": utc,
+                        "kind": legacy_kind_for_activity(item.activity_kind),
+                        "activity_kind": item.activity_kind.as_str(),
+                        "activityKind": item.activity_kind.as_str(),
+                        "kind_label": item.activity_kind.display_label(),
+                        "focus_symbol": focus,
+                        "focusSymbol": focus,
+                        "sym": focus,
+                        "title": title,
+                        "detail": detail,
+                        "signal": clean_ui_text(&item.signal),
+                        "status": clean_ui_text(&item.status),
+                        "drivers": drivers
+                    }),
+                );
             }
         }
     }
-    out.sort_by(|a, b| b.ts_ms.cmp(&a.ts_ms));
-    out.truncate(30);
-    out
+
+    combined_events.sort_by(|a, b| b.0.cmp(&a.0));
+    combined_events.truncate(36);
+    let events_json: Vec<Value> = combined_events.into_iter().map(|(_, _, v)| v).collect();
+
+    let focus_sym = live_snap
+        .focus_symbol
+        .as_deref()
+        .and_then(canonical_halal_symbol)
+        .map(str::to_string);
+    let doing_headline = clean_ui_text(&live_snap.doing_headline);
+    let doing_detail = clean_ui_text(&live_snap.doing_detail);
+    let next_action_when = clean_ui_text(&live_snap.next_action_when);
+    let chips: Vec<String> = live_snap.chips.iter().map(|c| clean_ui_text(c)).collect();
+    let updated_utc = format_iso_utc_ms(now_ms);
+
+    json!({
+        "activity_kind": live_snap.activity_kind.as_str(),
+        "activityKind": live_snap.activity_kind.as_str(),
+        "activity_label": live_snap.activity_kind.display_label(),
+        "focus_symbol": focus_sym,
+        "focusSymbol": focus_sym,
+        "watching": watching_json,
+        "doing_headline": doing_headline,
+        "doingHeadline": doing_headline,
+        "doing_detail": doing_detail,
+        "doingDetail": doing_detail,
+        "headline": doing_headline,
+        "chips": chips,
+        "next_check_secs": live_snap.next_check_secs,
+        "nextCheckSecs": live_snap.next_check_secs,
+        "bar_close_secs": live_snap.bar_close_secs,
+        "barCloseSecs": live_snap.bar_close_secs,
+        "next_action_when": next_action_when,
+        "nextActionWhen": next_action_when,
+        "updated_at_utc": updated_utc,
+        "updatedAtUtc": updated_utc,
+        "events": events_json
+    })
 }
 
 fn compute_coin_signal(aras: &Aras, sym: &str, chg_pct: f64, bars: &[Bar]) -> u32 {
@@ -700,6 +1091,367 @@ fn compute_coin_signal(aras: &Aras, sym: &str, chg_pct: f64, bars: &[Bar]) -> u3
     };
     let base = 50.0 + trend_term + chg_pct * 1.4 + if has_pos { 8.0 } else { 0.0 };
     base.round().clamp(8.0, 96.0) as u32
+}
+
+const HISTORY_REFRESH_INTERVAL_MS: i64 = 30 * 60 * 1_000;
+
+fn build_situational_coin_inputs(st: &AppInner) -> Vec<SituationalCoinInput> {
+    APPROVED_COINS
+        .iter()
+        .map(|&sym| {
+            let (price, chg_24h_pct, floor_price, target_price) = match st.quotes.get(sym) {
+                Some(q) => (
+                    (q.price_micro as f64) / 1_000_000.0,
+                    q.chg_pct,
+                    q.floor_usd,
+                    q.target_usd,
+                ),
+                None => (0.0, 0.0, 0.0, 0.0),
+            };
+            let held = st.holdings.iter().find(|h| h.sym == sym && h.qty > 0.0);
+            let held_qty = held.map(|h| h.qty).unwrap_or(0.0);
+            let cost_basis_usd = held.map(|h| h.cost_basis_usd).unwrap_or(0.0);
+            let avg_entry_price = if held_qty > 1e-12 && cost_basis_usd > 0.0 {
+                cost_basis_usd / held_qty
+            } else {
+                price
+            };
+            SituationalCoinInput {
+                symbol: sym.to_string(),
+                price,
+                chg_24h_pct,
+                is_held: held_qty > 0.0,
+                held_qty,
+                cost_basis_usd,
+                avg_entry_price,
+                floor_price,
+                target_price,
+            }
+        })
+        .collect()
+}
+
+fn build_decision_cycle_json(rep: &DecisionCycleReport, now_ms: i64) -> Value {
+    let live = rep.with_now(now_ms.max(1) as u64);
+    let decided_utc = format_iso_utc_ms(live.decided_at_ms as i64);
+    let next_utc = format_iso_utc_ms(live.next_decision_at_ms as i64);
+    let old_hist_clean = clean_ui_text(&live.old_history_summary);
+    let full_mkt_clean = clean_ui_text(&live.full_market_summary);
+    let cur_sit_clean = clean_ui_text(&live.current_situation_summary);
+
+    let mut fmc_clean = live.full_market_check.clone();
+    fmc_clean.market_posture = clean_ui_text(&fmc_clean.market_posture);
+    fmc_clean.summary = clean_ui_text(&fmc_clean.summary);
+
+    let mut profiles_clean = BTreeMap::new();
+    for (k, mut p) in live.historical_profiles.clone() {
+        p.regime_label = clean_ui_text(&p.regime_label);
+        p.old_history_note = clean_ui_text(&p.old_history_note);
+        profiles_clean.insert(k, p);
+    }
+
+    let coin_decisions_clean: Vec<Value> = live
+        .coin_decisions
+        .iter()
+        .map(|c| {
+            let sub = clean_ui_text(&c.sub_status);
+            let hist_note = clean_ui_text(&c.old_history_note);
+            let flow_note = clean_ui_text(&c.market_flow_note);
+            let reason = clean_ui_text(&c.reason);
+            json!({
+                "symbol": c.symbol,
+                "sym": c.symbol,
+                "name": c.name,
+                "decision": c.decision,
+                "sub_status": sub,
+                "subStatus": sub,
+                "readiness_pct": c.readiness_pct,
+                "readinessPct": c.readiness_pct,
+                "price": c.price,
+                "chg_pct": c.chg_pct,
+                "chgPct": c.chg_pct,
+                "is_held": c.is_held,
+                "isHeld": c.is_held,
+                "floor_price": c.floor_price,
+                "floorPrice": c.floor_price,
+                "target_price": c.target_price,
+                "targetPrice": c.target_price,
+                "spread_pct": c.spread_pct,
+                "spreadPct": c.spread_pct,
+                "taker_buy_pct": c.taker_buy_pct,
+                "takerBuyPct": c.taker_buy_pct,
+                "old_history_note": hist_note,
+                "oldHistoryNote": hist_note,
+                "market_flow_note": flow_note,
+                "marketFlowNote": flow_note,
+                "reason": reason
+            })
+        })
+        .collect();
+
+    let mut m = serde_json::Map::with_capacity(32);
+    m.insert("cycle_id".to_string(), json!(live.cycle_id));
+    m.insert("cycleId".to_string(), json!(live.cycle_id));
+    m.insert(
+        "decision_interval_secs".to_string(),
+        json!(live.decision_interval_secs.max(DECISION_INTERVAL_SECS)),
+    );
+    m.insert(
+        "decisionIntervalSecs".to_string(),
+        json!(live.decision_interval_secs.max(DECISION_INTERVAL_SECS)),
+    );
+    m.insert("decided_at_ms".to_string(), json!(live.decided_at_ms));
+    m.insert("decidedAtMs".to_string(), json!(live.decided_at_ms));
+    m.insert("decided_at_utc".to_string(), json!(decided_utc));
+    m.insert("decidedAtUtc".to_string(), json!(decided_utc));
+    m.insert("next_decision_at_ms".to_string(), json!(live.next_decision_at_ms));
+    m.insert("nextDecisionAtMs".to_string(), json!(live.next_decision_at_ms));
+    m.insert("next_decision_at_utc".to_string(), json!(next_utc));
+    m.insert("nextDecisionAtUtc".to_string(), json!(next_utc));
+    m.insert(
+        "next_decision_in_secs".to_string(),
+        json!(live.next_decision_in_secs),
+    );
+    m.insert(
+        "nextDecisionInSecs".to_string(),
+        json!(live.next_decision_in_secs),
+    );
+    m.insert("portfolio_decision".to_string(), json!(live.portfolio_decision));
+    m.insert("portfolioDecision".to_string(), json!(live.portfolio_decision));
+    m.insert("buy_symbols".to_string(), json!(live.buy_symbols));
+    m.insert("sell_symbols".to_string(), json!(live.sell_symbols));
+    m.insert(
+        "hold_position_symbols".to_string(),
+        json!(live.hold_position_symbols),
+    );
+    m.insert(
+        "hold_cash_symbols".to_string(),
+        json!(live.hold_cash_symbols),
+    );
+    m.insert("old_history_summary".to_string(), json!(old_hist_clean));
+    m.insert("oldHistorySummary".to_string(), json!(old_hist_clean));
+    m.insert("full_market_summary".to_string(), json!(full_mkt_clean));
+    m.insert("fullMarketSummary".to_string(), json!(full_mkt_clean));
+    m.insert("current_situation_summary".to_string(), json!(cur_sit_clean));
+    m.insert("currentSituationSummary".to_string(), json!(cur_sit_clean));
+    m.insert("full_market_check".to_string(), json!(fmc_clean));
+    m.insert("fullMarketCheck".to_string(), json!(fmc_clean));
+    m.insert("live_microstructure".to_string(), json!(live.live_microstructure));
+    m.insert("liveMicrostructure".to_string(), json!(live.live_microstructure));
+    m.insert("historical_profiles".to_string(), json!(profiles_clean));
+    m.insert("historicalProfiles".to_string(), json!(profiles_clean));
+    m.insert("coin_decisions".to_string(), Value::Array(coin_decisions_clean.clone()));
+    m.insert("coinDecisions".to_string(), Value::Array(coin_decisions_clean));
+    Value::Object(m)
+}
+
+fn hydrate_cached_history_into_aras(store: &SqliteStore, aras: &mut Aras) -> i64 {
+    let mut min_ts: Option<i64> = None;
+    let mut d1_count = 0usize;
+    if let Ok(all_1d) = store.load_all_historical_bars("1d") {
+        for (sym, (ts, bars)) in all_1d {
+            if !bars.is_empty() && aras.ingest_historical_bars(&sym, "1d", &bars) > 0 {
+                d1_count += 1;
+                min_ts = Some(min_ts.map_or(ts, |prev| prev.min(ts)));
+            }
+        }
+    }
+    if let Ok(all_4h) = store.load_all_historical_bars("4h") {
+        for (sym, (ts, bars)) in all_4h {
+            if !bars.is_empty() && aras.ingest_historical_bars(&sym, "4h", &bars) > 0 {
+                min_ts = Some(min_ts.map_or(ts, |prev| prev.min(ts)));
+            }
+        }
+    }
+    if d1_count >= APPROVED_COINS.len() {
+        min_ts.unwrap_or(0)
+    } else {
+        0
+    }
+}
+
+fn seed_dummy_historical_and_microstructure(
+    store: &SqliteStore,
+    aras: &mut Aras,
+    quotes: &BTreeMap<String, CoinQuote>,
+    now_ms: i64,
+) {
+    let ts_ms = now_ms.max(1) as u64;
+    let was_paused = aras.autonomy_paused;
+    aras.autonomy_paused = true;
+
+    for (idx, &sym) in APPROVED_COINS.iter().enumerate() {
+        let Some(q) = quotes.get(sym) else {
+            continue;
+        };
+        let px = ((q.price_micro as f64) / 1_000_000.0).max(0.05);
+        let drift_daily = (q.chg_pct / 100.0) * 0.22;
+
+        // 90 daily (`1d`) bars of real-scale 90d history.
+        let mut bars_1d = Vec::with_capacity(90);
+        for d in 0..90_u64 {
+            let rem = 90 - d;
+            let close_t = ts_ms.saturating_sub(rem * 86_400_000);
+            let wave = (((d as f64) * 0.19 + (idx as f64) * 0.7).sin()) * 0.035;
+            let trend = -drift_daily * (rem as f64) * 0.35;
+            let c = (px * (1.0 + trend + wave)).max(0.02);
+            let o = (c * (1.0 - drift_daily * 0.2)).max(0.02);
+            bars_1d.push(Bar {
+                open_time_ms: close_t.saturating_sub(86_399_999),
+                close_time_ms: close_t,
+                open: o,
+                high: o.max(c) * 1.014,
+                low: o.min(c) * 0.986,
+                close: c,
+                volume: 950.0 + (idx as f64) * 140.0 + (d as f64) * 4.5,
+            });
+        }
+
+        // 180 `4h` bars (~30 days of medium-horizon regime structure).
+        let mut bars_4h = Vec::with_capacity(180);
+        for h in 0..180_u64 {
+            let rem = 180 - h;
+            let close_t = ts_ms.saturating_sub(rem * 14_400_000);
+            let wave = (((h as f64) * 0.14 + (idx as f64) * 0.5).sin()) * 0.016;
+            let trend = -(q.chg_pct / 100.0) * (rem as f64) * 0.012;
+            let c = (px * (1.0 + trend + wave)).max(0.02);
+            let o = (c * 0.9985).max(0.02);
+            bars_4h.push(Bar {
+                open_time_ms: close_t.saturating_sub(14_399_999),
+                close_time_ms: close_t,
+                open: o,
+                high: o.max(c) * 1.006,
+                low: o.min(c) * 0.994,
+                close: c,
+                volume: 240.0 + (idx as f64) * 35.0 + (h % 24) as f64 * 3.0,
+            });
+        }
+
+        // 120 `5m` bars (10 hours of fine intrabar cycle structure: `10m = 2 x 5m`).
+        let mut bars_5m = Vec::with_capacity(120);
+        for m in 0..120_u64 {
+            let rem = 120 - m;
+            let close_t = ts_ms.saturating_sub(rem * 300_000);
+            let wave = (((m as f64) * 0.27 + (idx as f64) * 0.9).sin()) * 0.0022;
+            let c = (px * (1.0 - (q.chg_pct / 100.0) * (rem as f64 / 288.0) + wave)).max(0.02);
+            let o = (c * 0.9996).max(0.02);
+            bars_5m.push(Bar {
+                open_time_ms: close_t.saturating_sub(299_999),
+                close_time_ms: close_t,
+                open: o,
+                high: o.max(c) * 1.0014,
+                low: o.min(c) * 0.9986,
+                close: c,
+                volume: 42.0 + (idx as f64) * 9.0 + (m % 12) as f64 * 2.0,
+            });
+        }
+
+        let _ = store.save_historical_bars(sym, "1d", now_ms, &bars_1d);
+        let _ = store.save_historical_bars(sym, "4h", now_ms, &bars_4h);
+        let _ = aras.ingest_historical_context(sym, &bars_1d, &bars_4h, &bars_5m);
+
+        let pair = format!("{sym}USDT");
+        if aras.bars.get(&pair).map(Vec::len).unwrap_or(0) < 24 {
+            for k in 0..32_u64 {
+                let rem = 32 - k;
+                let close_t = ts_ms.saturating_sub(rem * 900_000);
+                let wave = (((k as f64) * 0.29 + (idx as f64) * 0.6).sin()) * 0.0028;
+                let c = (px * (1.0 - (q.chg_pct / 100.0) * (rem as f64 / 96.0) + wave)).max(0.02);
+                aras.on_bar(
+                    &pair,
+                    Bar {
+                        open_time_ms: close_t.saturating_sub(899_999),
+                        close_time_ms: close_t,
+                        open: c * 0.9994,
+                        high: c * 1.0016,
+                        low: c * 0.9984,
+                        close: c,
+                        volume: 115.0 + (idx as f64) * 14.0 + (k as f64) * 2.5,
+                    },
+                );
+            }
+        }
+
+        let tbr = (0.50 + (q.chg_pct * 0.028)).clamp(0.34, 0.68);
+        let tbz = (q.chg_pct * 0.42).clamp(-2.2, 2.6);
+        let spread_pct = if sym == "BTC" || sym == "ETH" || sym == "PAXG" {
+            0.01
+        } else {
+            0.03
+        };
+        let trades = 420_u64 + (idx as u64) * 65;
+        aras.on_live_microstructure_detail(&pair, tbr, tbz, trades, spread_pct, ts_ms);
+    }
+
+    aras.autonomy_paused = was_paused;
+}
+
+/// Computes `(wallet_equity_micro, conservative_cap_equity_micro)` where `wallet_equity_micro`
+/// is real Spot wallet cash + marked Halal holdings, and `conservative_cap_equity_micro` is
+/// `min(wallet_equity_micro, accounting_equity_micro)` whenever accounting equity is non-zero
+/// (preventing quarantined inflows or unclassified outflows from inflating reserve/per-coin caps).
+fn wallet_and_conservative_equity_micro(st: &AppInner) -> (i64, i64) {
+    let holdings_micro: i64 = st
+        .holdings
+        .iter()
+        .filter(|h| h.qty > 0.0 && h.value_usd.is_finite() && h.value_usd > 0.0)
+        .map(|h| (h.value_usd * 1_000_000.0).round() as i64)
+        .fold(0_i64, i64::saturating_add);
+    let wallet_eq = st.cash_micro.max(0).saturating_add(holdings_micro);
+    let accounting_eq = st
+        .net_capital_micro
+        .saturating_add(st.trading_profit_micro)
+        .max(0);
+    let conservative_eq = if accounting_eq > 0 && wallet_eq > 0 {
+        wallet_eq.min(accounting_eq)
+    } else {
+        wallet_eq
+    };
+    (wallet_eq, conservative_eq)
+}
+
+/// Evaluates an explicit 10-minute (`600s`) situational `HOLD / BUY / SELL` cycle across all 9
+/// Halal coins and commits the cycle row + journal + slab to SQLite WAL BEFORE any network I/O.
+fn run_situational_decision_cycle_on_inner(
+    st: &mut AppInner,
+    api_connected: bool,
+    now_ms: i64,
+) -> DecisionCycleReport {
+    let coin_inputs = build_situational_coin_inputs(st);
+    let cash_usd = (st.cash_micro.max(0) as f64) / 1_000_000.0;
+    let (_, equity_micro) = wallet_and_conservative_equity_micro(st);
+    let equity_usd = (equity_micro.max(0) as f64) / 1_000_000.0;
+    let rep = st.aras.evaluate_situational_cycle(
+        now_ms.max(1) as u64,
+        api_connected,
+        cash_usd,
+        equity_usd,
+        &coin_inputs,
+    );
+    for cd in &rep.coin_decisions {
+        if let Some(q) = st.quotes.get_mut(&cd.symbol) {
+            q.signal = cd.readiness_pct;
+            if cd.floor_price > 0.0 {
+                q.floor_usd = cd.floor_price;
+            }
+            if cd.target_price > 0.0 {
+                q.target_usd = cd.target_price;
+            }
+        }
+    }
+    let payload_raw = serde_json::to_string(&rep).unwrap_or_default();
+    let _ = st.store.upsert_decision_cycle(&DecisionCycleRow {
+        era: st.era.clone(),
+        cycle_id: rep.cycle_id,
+        decided_ts_ms: rep.decided_at_ms as i64,
+        portfolio_decision: rep.portfolio_decision.clone(),
+        old_history_summary: clean_ui_text(&rep.old_history_summary),
+        full_market_summary: clean_ui_text(&rep.full_market_summary),
+        current_situation_summary: clean_ui_text(&rep.current_situation_summary),
+        payload_json: payload_raw,
+    });
+    persist_inner(st);
+    rep
 }
 
 fn build_engine_json(st: &AppInner, api_key_connected: bool) -> Value {
@@ -792,50 +1544,10 @@ fn build_snapshot_json(
         })
         .collect();
 
-    let (headline, chips) = if !st.seed_dummy_qa && !api_key_connected && equity_micro == 0 {
-        (
-            "Connect your Binance API key in Account to sync Spot balances and run initial calibration."
-                .to_string(),
-            vec![
-                "1x Halal Spot only".to_string(),
-                "Withdrawals disabled".to_string(),
-                "Paused by default".to_string(),
-            ],
-        )
-    } else if let Some(btc) = st.quotes.get("BTC") {
-        let driver = compose_driver_headline(&DriverSnapshot {
-            symbol: "BTCUSDT".to_string(),
-            action: if st.aras.autonomy_paused {
-                "abstain".to_string()
-            } else if st.holdings.iter().any(|h| h.sym == "BTC" && h.qty > 0.0) {
-                "hold".to_string()
-            } else {
-                "abstain".to_string()
-            },
-            reserve_pct: (st.aras.caps.reserve_target * 100.0).round() as u32,
-            coin_cap_pct: (st.aras.caps.per_coin_cap * 100.0).round() as u32,
-            trend_strength: (btc.chg_pct / 5.0).clamp(-1.0, 1.0),
-            volatility_stress: st.aras.caps.inputs.vol_stress,
-            flow_pressure: (btc.chg_pct / 4.0).clamp(-1.0, 1.0),
-            news_polarity: st
-                .news
-                .recent_coin_polarity("BTC", now_unix_ms().max(0) as u64, 86_400_000),
-            protective_floor_usd: btc.floor_usd,
-            target_price_usd: btc.target_usd,
-        });
-        (driver.headline, driver.chips)
-    } else {
-        (
-            "Fetching live Halal Spot market quotes from Binance.".to_string(),
-            vec![
-                format!(
-                    "{}% cash reserve",
-                    (st.aras.caps.reserve_target * 100.0).round() as u32
-                ),
-                "1x Spot protection".to_string(),
-            ],
-        )
-    };
+    let now_ms = now_unix_ms();
+    let server_time_utc = format_iso_utc_ms(now_ms);
+    let hijri = compute_hijri_calendar(now_ms);
+    let hijri_cycle_label = format!("{} AH", hijri.year);
 
     let zakat_nisab = if st.workspace["zakatNisab"] == "gold" {
         NisabStandard::Gold85g
@@ -849,7 +1561,7 @@ fn build_snapshot_json(
     };
     let zakat_rep = compute_zakat_report(
         st.venue,
-        "1448 AH",
+        &hijri_cycle_label,
         zakat_nisab,
         zakat_basis,
         equity_micro,
@@ -882,67 +1594,111 @@ fn build_snapshot_json(
     };
 
     let mut ws_out = st.workspace.clone();
-    if let Some(obj) = ws_out.as_object_mut() {
-        obj.insert("paused".to_string(), Value::Bool(st.aras.autonomy_paused));
-    }
+    mirror_prefs_into_workspace(&mut ws_out, &st.prefs, st.aras.autonomy_paused);
 
-    let events = derive_activity_events(st);
+    let live_activity_json = build_live_activity_json(st, api_key_connected, now_ms);
+    let cal_status_json =
+        build_calibration_status_json(st.aras.calibration_status(), st.last_clock_offset_ms);
+    let decision_cycle_json = st
+        .aras
+        .latest_decision_cycle(now_ms.max(1) as u64)
+        .map(|rep| build_decision_cycle_json(&rep, now_ms))
+        .or_else(|| {
+            st.store
+                .latest_decision_cycle(&st.era)
+                .ok()
+                .flatten()
+                .and_then(|row| serde_json::from_str::<DecisionCycleReport>(&row.payload_json).ok())
+                .map(|rep| build_decision_cycle_json(&rep, now_ms))
+        })
+        .unwrap_or(Value::Null);
+    let notifications_list = st.store.list_notifications(false, 80).unwrap_or_default();
+    let unread_count = st.store.unread_notifications_count().unwrap_or(0);
 
-    json!({
-        "era": st.era,
-        "venue": venue_str(st.venue),
-        "tickSeq": st.tick_seq,
-        "tickerLabel": ticker_label,
-        "apiKeyConnected": api_key_connected,
-        "hasTestnetKey": vault_summary.has_testnet_key,
-        "hasLiveKey": vault_summary.has_live_key,
-        "maskedKeyHint": masked_key_hint,
-        "testnetMaskedHint": vault_summary.testnet_masked_hint,
-        "liveMaskedHint": vault_summary.live_masked_hint,
-        "telegramConnected": vault_summary.telegram_connected,
-        "telegramChatHint": vault_summary.telegram_chat_hint,
-        "calibration": st.calibration,
-        "engine": build_engine_json(st, api_key_connected),
-        "portfolio": {
-            "equityMicro": equity_micro,
-            "equityUsd": (equity_micro as f64) / 1_000_000.0,
-            "netCapitalMicro": st.net_capital_micro,
-            "netCapitalUsd": (st.net_capital_micro as f64) / 1_000_000.0,
-            "tradingProfitMicro": st.trading_profit_micro,
-            "tradingProfitUsd": (st.trading_profit_micro as f64) / 1_000_000.0,
-            "cashMicro": st.cash_micro,
-            "cashUsd": cash_usd,
-            "driftMicro": 0,
-            "driftUsd": 0.0,
-            "holdings": st.holdings
-        },
-        "activity": {
-            "headline": headline,
-            "chips": chips,
-            "events": events
-        },
-        "flows": {
-            "hasQuarantined": quarantined.is_some(),
-            "quarantinedFlowId": quarantined.map(|f| f.flow_id.clone()),
-            "extraDepositUsd": (st.extra_dep_micro as f64) / 1_000_000.0,
-            "lastLabel": clean_ui_text(&st.last_flow_label),
-            "items": flow_items
-        },
-        "coins": coins_json,
-        "months": months_map,
-        "zakat": zakat_rep,
-        "learning": {
-            "atoms": st.aras.flow.atlas.atoms.len(),
-            "outcomesMatured": st.aras.outcomes_matured,
-            "microSignals": st.news.micro_signal_count,
-            "mesoEdges": st.news.meso_edge_count,
-            "macroUpdates": st.news.macro_updates
-        },
-        "workspace": ws_out,
-        "outboundIp": st.outbound_ip,
-        "v1Migrated": st.v1_migrated,
-        "update": update_val
-    })
+    let portfolio_val = json!({
+        "equityMicro": equity_micro,
+        "equityUsd": (equity_micro as f64) / 1_000_000.0,
+        "netCapitalMicro": st.net_capital_micro,
+        "netCapitalUsd": (st.net_capital_micro as f64) / 1_000_000.0,
+        "tradingProfitMicro": st.trading_profit_micro,
+        "tradingProfitUsd": (st.trading_profit_micro as f64) / 1_000_000.0,
+        "cashMicro": st.cash_micro,
+        "cashUsd": cash_usd,
+        "driftMicro": 0,
+        "driftUsd": 0.0,
+        "holdings": st.holdings
+    });
+    let flows_val = json!({
+        "hasQuarantined": quarantined.is_some(),
+        "quarantinedFlowId": quarantined.map(|f| f.flow_id.clone()),
+        "extraDepositUsd": (st.extra_dep_micro as f64) / 1_000_000.0,
+        "lastLabel": clean_ui_text(&st.last_flow_label),
+        "items": flow_items
+    });
+    let atoms_count = st.aras.flow.atlas.atoms.len();
+    let learning_val = json!({
+        "atoms": atoms_count,
+        "atomsMinted": atoms_count,
+        "atoms_minted": atoms_count,
+        "outcomesMatured": st.aras.outcomes_matured,
+        "outcomes_matured": st.aras.outcomes_matured,
+        "plasticUpdates": st.aras.flow.plastic_updates,
+        "plastic_updates": st.aras.flow.plastic_updates,
+        "microSignals": st.news.micro_signal_count,
+        "mesoEdges": st.news.meso_edge_count,
+        "macroUpdates": st.news.macro_updates
+    });
+
+    let mut root = serde_json::Map::with_capacity(48);
+    root.insert("era".to_string(), json!(st.era));
+    root.insert("venue".to_string(), json!(venue_str(st.venue)));
+    root.insert("tickSeq".to_string(), json!(st.tick_seq));
+    root.insert("tickerLabel".to_string(), json!(ticker_label));
+    root.insert("server_time_utc".to_string(), json!(server_time_utc));
+    root.insert("serverTimeUtc".to_string(), json!(server_time_utc));
+    root.insert("server_time_ms".to_string(), json!(now_ms));
+    root.insert("serverTimeMs".to_string(), json!(now_ms));
+    root.insert("hijri_calendar".to_string(), json!(hijri));
+    root.insert("hijriCalendar".to_string(), json!(hijri));
+    root.insert("user_name".to_string(), json!(st.prefs.user_name));
+    root.insert("userName".to_string(), json!(st.prefs.user_name));
+    root.insert("card_order".to_string(), json!(st.prefs.card_order));
+    root.insert("cardOrder".to_string(), json!(st.prefs.card_order));
+    root.insert("collapsed_groups".to_string(), json!(st.prefs.collapsed_groups));
+    root.insert("collapsedGroups".to_string(), json!(st.prefs.collapsed_groups));
+    root.insert("prefs".to_string(), json!(st.prefs));
+    root.insert("apiKeyConnected".to_string(), json!(api_key_connected));
+    root.insert("hasTestnetKey".to_string(), json!(vault_summary.has_testnet_key));
+    root.insert("hasLiveKey".to_string(), json!(vault_summary.has_live_key));
+    root.insert("maskedKeyHint".to_string(), json!(masked_key_hint));
+    root.insert("testnetMaskedHint".to_string(), json!(vault_summary.testnet_masked_hint));
+    root.insert("liveMaskedHint".to_string(), json!(vault_summary.live_masked_hint));
+    root.insert("ipMonitoringRequired".to_string(), json!(st.venue == VenueMode::Live));
+    root.insert("telegramConnected".to_string(), json!(vault_summary.telegram_connected));
+    root.insert("telegramChatHint".to_string(), json!(vault_summary.telegram_chat_hint));
+    root.insert("calibration".to_string(), json!(st.calibration));
+    root.insert("calibration_status".to_string(), cal_status_json.clone());
+    root.insert("calibrationStatus".to_string(), cal_status_json);
+    root.insert("decision_cycle".to_string(), decision_cycle_json.clone());
+    root.insert("decisionCycle".to_string(), decision_cycle_json);
+    root.insert("engine".to_string(), build_engine_json(st, api_key_connected));
+    root.insert("portfolio".to_string(), portfolio_val);
+    root.insert("live_activity".to_string(), live_activity_json.clone());
+    root.insert("liveActivity".to_string(), live_activity_json.clone());
+    root.insert("activity".to_string(), live_activity_json);
+    root.insert("notifications".to_string(), json!(notifications_list));
+    root.insert("unread_notifications_count".to_string(), json!(unread_count));
+    root.insert("unreadNotificationsCount".to_string(), json!(unread_count));
+    root.insert("flows".to_string(), flows_val);
+    root.insert("coins".to_string(), Value::Array(coins_json));
+    root.insert("months".to_string(), Value::Object(months_map));
+    root.insert("zakat".to_string(), json!(zakat_rep));
+    root.insert("learning".to_string(), learning_val);
+    root.insert("workspace".to_string(), ws_out);
+    root.insert("outboundIp".to_string(), json!(st.outbound_ip));
+    root.insert("v1Migrated".to_string(), json!(st.v1_migrated));
+    root.insert("update".to_string(), update_val);
+    Value::Object(root)
 }
 
 fn snapshot_and_broadcast(state: &SharedState) -> Value {
@@ -967,9 +1723,8 @@ fn snapshot_and_broadcast(state: &SharedState) -> Value {
 }
 
 fn persist_inner(st: &mut AppInner) {
-    if let Some(obj) = st.workspace.as_object_mut() {
-        obj.insert("paused".to_string(), Value::Bool(st.aras.autonomy_paused));
-    }
+    mirror_prefs_into_workspace(&mut st.workspace, &st.prefs, st.aras.autonomy_paused);
+    let _ = st.store.save_workspace_prefs(&st.prefs);
     let _ = st.store.drain_aras_outbox(&st.era, &st.aras, &mut st.cursor);
     if let Ok((bytes, crc)) = st.aras.save_slab(&st.slab_path) {
         st.last_slab_bytes = bytes;
@@ -991,6 +1746,14 @@ fn persist_inner(st: &mut AppInner) {
     let _ = st.store.set_kv("accounting", &acc);
     let _ = st.store.set_kv(&format!("accounting:{}", st.era), &acc);
     let _ = st.store.save_holdings(&st.era, &st.holdings);
+    if let Ok(floors_val) = serde_json::to_value(&st.held_floors) {
+        let _ = st.store.set_kv(&format!("held_floors:{}", st.era), &floors_val);
+    }
+    if let Ok(halted_val) = serde_json::to_value(&st.halted_order_symbols) {
+        let _ = st
+            .store
+            .set_kv(&format!("halted_orders:{}", st.era), &halted_val);
+    }
     if let Ok(cal_val) = serde_json::to_value(&st.calibration) {
         let _ = st
             .store
@@ -999,6 +1762,13 @@ fn persist_inner(st: &mut AppInner) {
 }
 
 fn load_era_state_into_inner(st: &mut AppInner, era: &str, venue_has_key: bool) {
+    if st.aras.bars_1d.is_empty() {
+        let cached_ts = hydrate_cached_history_into_aras(&st.store, &mut st.aras);
+        if cached_ts > 0 {
+            st.last_history_refresh_ms = cached_ts;
+        }
+    }
+
     if !venue_has_key && !st.v1_migrated && !st.seed_dummy_qa {
         st.net_capital_micro = 0;
         st.trading_profit_micro = 0;
@@ -1008,8 +1778,11 @@ fn load_era_state_into_inner(st: &mut AppInner, era: &str, venue_has_key: bool) 
         st.elapsed_lunar_days = 0;
         st.last_flow_label.clear();
         st.holdings.clear();
+        st.held_floors.clear();
+        st.halted_order_symbols.clear();
         st.calibration = CalibrationState::uncalibrated();
         st.reconciler = ThreeTierReconciler::new(1);
+        let _ = run_situational_decision_cycle_on_inner(st, false, now_unix_ms());
         return;
     }
 
@@ -1091,15 +1864,67 @@ fn load_era_state_into_inner(st: &mut AppInner, era: &str, venue_has_key: bool) 
         .unwrap_or_else(CalibrationState::uncalibrated);
     st.cursor = st.store.load_sync_cursor(era).unwrap_or_default();
     st.reconciler = ThreeTierReconciler::new(st.net_capital_micro.max(1));
+    st.held_floors = st
+        .store
+        .get_kv(&format!("held_floors:{era}"))
+        .ok()
+        .flatten()
+        .and_then(|v| serde_json::from_value::<BTreeMap<String, f64>>(v).ok())
+        .unwrap_or_default();
+    st.halted_order_symbols = st
+        .store
+        .get_kv(&format!("halted_orders:{era}"))
+        .ok()
+        .flatten()
+        .and_then(|v| serde_json::from_value::<BTreeMap<String, HaltedOrderRecord>>(v).ok())
+        .unwrap_or_default();
+    if let Some(saved_cycle) = st
+        .store
+        .latest_decision_cycle(era)
+        .ok()
+        .flatten()
+        .and_then(|row| serde_json::from_str::<DecisionCycleReport>(&row.payload_json).ok())
+    {
+        st.aras.next_decision_cycle_id = st
+            .aras
+            .next_decision_cycle_id
+            .max(saved_cycle.cycle_id.saturating_add(1));
+        st.aras.last_decision_cycle = Some(saved_cycle);
+    } else {
+        let _ = run_situational_decision_cycle_on_inner(
+            st,
+            venue_has_key || st.seed_dummy_qa,
+            now_unix_ms(),
+        );
+    }
 }
 
 fn step_simulation_tick(st: &mut AppInner) {
+    let ts_ms = now_unix_ms().max(1) as u64;
+    let t_obs = (st.tick_seq.saturating_add(1)) as f64;
+    for (idx, sym) in APPROVED_COINS.iter().enumerate() {
+        let pair = format!("{sym}USDT");
+        let chg = st.quotes.get(*sym).map(|q| q.chg_pct).unwrap_or(0.0);
+        let tbr = (0.50 + chg * 0.025 + (t_obs * 0.21 + idx as f64).sin() * 0.04).clamp(0.28, 0.72);
+        let tbz = (chg * 0.35 + (t_obs * 0.17 + idx as f64 * 0.8).cos() * 0.55).clamp(-3.0, 3.0);
+        let spread_pct = if *sym == "BTC" || *sym == "ETH" || *sym == "PAXG" {
+            0.01
+        } else {
+            0.03
+        };
+        let trade_cnt = 390_u64 + (idx as u64) * 58 + ((st.tick_seq % 19) * 7);
+        st.aras
+            .on_live_microstructure_detail(&pair, tbr, tbz, trade_cnt, spread_pct, ts_ms);
+    }
+
     if st.aras.autonomy_paused {
+        if st.aras.is_situational_cycle_due(ts_ms) {
+            let _ = run_situational_decision_cycle_on_inner(st, true, ts_ms as i64);
+        }
         return;
     }
     st.tick_seq = st.tick_seq.saturating_add(1);
     st.last_cycle_ms = now_unix_ms();
-    let ts_ms = now_unix_ms().max(1) as u64;
     let t = st.tick_seq as f64;
     for (idx, sym) in APPROVED_COINS.iter().enumerate() {
         if let Some(q) = st.quotes.get_mut(*sym) {
@@ -1124,21 +1949,48 @@ fn step_simulation_tick(st: &mut AppInner) {
             st.aras.on_bar(&format!("{sym}USDT"), bar);
         }
     }
-    if st.tick_seq % 5 == 0 {
+    if st.aras.is_situational_cycle_due(ts_ms) {
+        let _ = run_situational_decision_cycle_on_inner(st, true, ts_ms as i64);
+    } else if st.tick_seq % 5 == 0 {
         persist_inner(st);
     }
 }
 
-/// Applies live market snapshots to `AppInner` quotes, feeds strictly new closed `15m` bars
-/// into `Aras` (preserving passive observation even while paused!), and marks live holdings.
-/// Returns any actionable live Spot signal `(pair, action)` emitted on a newly closed bar when unpaused.
+/// Applies live market snapshots to `AppInner` quotes, feeds live order-flow & spread microstructure
+/// (`on_live_microstructure_detail`) plus `5m` and strictly new closed `15m` bars into `Aras`
+/// across all 9 approved Halal coins (preserving passive observation even while paused!), and marks live holdings.
 fn apply_market_snapshots_to_inner(
     st: &mut AppInner,
     snaps: &[ApprovedCoinMarketSnapshot],
     warmup_only: bool,
     venue_connected: bool,
-) -> Vec<(String, String)> {
-    // Collect strictly new closed 15m bars across all approved symbols and sort chronologically.
+) {
+    let now_poll = now_unix_ms();
+    let ts_u64 = now_poll.max(1) as u64;
+
+    // 1. Feed live microstructure (`taker_buy_ratio`, `trade_burst_z`, `trade_count`, `spread_pct`)
+    // and `5m` intrabar klines across all 9 approved Halal coins on every 20s poll.
+    for snap in snaps {
+        let spread_pct = (snap.spread_bps / 100.0).clamp(0.0, 5.0);
+        st.aras.on_live_microstructure_detail(
+            &snap.pair,
+            snap.taker_buy_ratio,
+            snap.trade_burst_z,
+            snap.latest_trade_count,
+            spread_pct,
+            ts_u64,
+        );
+        let bars_5m_src = if !snap.closed_bars_5m.is_empty() {
+            &snap.closed_bars_5m
+        } else {
+            &snap.bars_5m
+        };
+        if !bars_5m_src.is_empty() {
+            st.aras.ingest_historical_bars(&snap.sym, "5m", bars_5m_src);
+        }
+    }
+
+    // 2. Collect strictly new closed 15m bars across all approved symbols and sort chronologically.
     let mut new_closed_bars: Vec<(String, Bar)> = Vec::new();
     for snap in snaps {
         let last_seen = st.aras.last_bar_ts.get(&snap.pair).copied().unwrap_or(0);
@@ -1159,12 +2011,8 @@ fn apply_market_snapshots_to_inner(
         st.aras.autonomy_paused = true;
     }
 
-    let mut latest_actions: BTreeMap<String, String> = BTreeMap::new();
     for (pair, bar) in new_closed_bars {
-        let rep = st.aras.on_bar(&pair, bar);
-        if !warmup_only && !was_paused && (rep.action == "buy" || rep.action == "sell") {
-            latest_actions.insert(pair, rep.action);
-        }
+        let _ = st.aras.on_bar(&pair, bar);
     }
 
     if warmup_only {
@@ -1172,7 +2020,15 @@ fn apply_market_snapshots_to_inner(
     }
 
     for snap in snaps {
-        let sig = compute_coin_signal(&st.aras, &snap.sym, snap.change_24h_pct, &snap.bars);
+        let sig = st
+            .aras
+            .last_decision_cycle
+            .as_ref()
+            .and_then(|cy| cy.coin_decisions.iter().find(|c| c.symbol == snap.sym))
+            .map(|c| c.readiness_pct)
+            .unwrap_or_else(|| {
+                compute_coin_signal(&st.aras, &snap.sym, snap.change_24h_pct, &snap.bars)
+            });
         st.quotes.insert(
             snap.sym.clone(),
             CoinQuote {
@@ -1186,6 +2042,35 @@ fn apply_market_snapshots_to_inner(
                 target_usd: snap.target_price_usd,
             },
         );
+    }
+
+    // Anchor protective floors for held Spot positions: first floor = market-derived ATR floor at
+    // the time the position is first seen, then ratchet up only (never follow a falling price down).
+    {
+        let held_syms: Vec<String> = st
+            .holdings
+            .iter()
+            .filter(|h| h.qty > 0.0)
+            .map(|h| h.sym.clone())
+            .collect();
+        st.held_floors.retain(|sym, _| held_syms.contains(sym));
+        for sym in &held_syms {
+            let Some(q) = st.quotes.get(sym) else {
+                continue;
+            };
+            let market_floor = q.floor_usd;
+            if !(market_floor.is_finite() && market_floor > 0.0) {
+                continue;
+            }
+            let anchored = match st.held_floors.get(sym).copied() {
+                Some(prev) if prev > 0.0 => prev.max(market_floor),
+                _ => market_floor,
+            };
+            st.held_floors.insert(sym.clone(), anchored);
+            if let Some(qm) = st.quotes.get_mut(sym) {
+                qm.floor_usd = anchored;
+            }
+        }
     }
 
     // Re-mark existing Spot holdings to live prices so portfolio value tracks the real market.
@@ -1219,11 +2104,73 @@ fn apply_market_snapshots_to_inner(
     }
 
     st.tick_seq = st.tick_seq.saturating_add(1);
+    st.last_market_poll_ms = now_poll;
     if !was_paused && venue_connected {
-        st.last_cycle_ms = now_unix_ms();
+        st.last_cycle_ms = now_poll;
+    }
+}
+
+/// Refreshes 90-day (`1d`) and 30-day (`4h`) Old History across all 9 approved Halal coins
+/// on startup/calibration and every 30 minutes without holding any `Mutex` across network I/O.
+async fn refresh_historical_context_if_needed(
+    state: &SharedState,
+    venue: VenueMode,
+    force: bool,
+) {
+    let needs_fetch = {
+        let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if st.seed_dummy_qa {
+            return;
+        }
+        if st.aras.bars_1d.is_empty() {
+            let inner_ref: &mut AppInner = &mut st;
+            let cached_ts =
+                hydrate_cached_history_into_aras(&inner_ref.store, &mut inner_ref.aras);
+            if cached_ts > 0 {
+                st.last_history_refresh_ms = cached_ts;
+            }
+        }
+        let now_ms = now_unix_ms();
+        force
+            || st.aras.bars_1d.len() < APPROVED_COINS.len()
+            || st.aras.bars_4h.len() < APPROVED_COINS.len()
+            || st.last_history_refresh_ms <= 0
+            || now_ms.saturating_sub(st.last_history_refresh_ms) >= HISTORY_REFRESH_INTERVAL_MS
+    };
+
+    if !needs_fetch {
+        return;
     }
 
-    latest_actions.into_iter().collect()
+    if let Ok(contexts) = fetch_approved_historical_context(venue).await {
+        let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let now_ms = now_unix_ms();
+        for ctx in contexts.values() {
+            if !ctx.daily_1d_bars.is_empty() {
+                let _ = st.store.save_historical_bars(
+                    &ctx.sym,
+                    "1d",
+                    ctx.fetched_ts_ms,
+                    &ctx.daily_1d_bars,
+                );
+                st.aras
+                    .ingest_historical_bars(&ctx.sym, "1d", &ctx.daily_1d_bars);
+            }
+            if !ctx.four_hour_4h_bars.is_empty() {
+                let _ = st.store.save_historical_bars(
+                    &ctx.sym,
+                    "4h",
+                    ctx.fetched_ts_ms,
+                    &ctx.four_hour_4h_bars,
+                );
+                st.aras
+                    .ingest_historical_bars(&ctx.sym, "4h", &ctx.four_hour_4h_bars);
+            }
+        }
+        if !contexts.is_empty() {
+            st.last_history_refresh_ms = now_ms;
+        }
+    }
 }
 
 fn derive_cost_basis_from_fills(fills: &[LedgerFillRow], pair: &str, target_qty: f64) -> Option<f64> {
@@ -1305,7 +2252,8 @@ async fn run_calibration_and_sync(
             None => verify_and_fetch_account(venue, creds.api_key(), creds.api_secret()).await,
         }
     };
-    let mkt_fut = fetch_approved_market_snapshots(venue, 120);
+    let mkt_fut = fetch_approved_market_snapshots_full(venue, 120, 288);
+    let hist_fut = refresh_historical_context_if_needed(state, venue, false);
     let trd_fut = fetch_all_approved_recent_trades(
         venue,
         creds.api_key(),
@@ -1314,7 +2262,7 @@ async fn run_calibration_and_sync(
         50,
     );
 
-    let (acc_res, mkt_res, trd_res) = tokio::join!(acc_fut, mkt_fut, trd_fut);
+    let (acc_res, mkt_res, _, trd_res) = tokio::join!(acc_fut, mkt_fut, hist_fut, trd_fut);
 
     let verified_acc = match acc_res {
         Ok(a) => a,
@@ -1332,6 +2280,7 @@ async fn run_calibration_and_sync(
     };
 
     let market_snaps = mkt_res.unwrap_or_default();
+    let trades_reconciled_cleanly = trd_res.is_ok();
     let (new_fills, next_cursors): (Vec<ExchangeTradeFill>, BTreeMap<String, u64>) =
         trd_res.unwrap_or_else(|_| (Vec::new(), prev_cursors));
 
@@ -1341,7 +2290,7 @@ async fn run_calibration_and_sync(
         let now_ms = now_unix_ms();
 
         if !market_snaps.is_empty() {
-            let _ = apply_market_snapshots_to_inner(&mut st, &market_snaps, true, true);
+            apply_market_snapshots_to_inner(&mut st, &market_snaps, true, true);
         }
 
         // Persist incremental exchange fills (strictly `id > last_trade_id` already enforced).
@@ -1574,6 +2523,20 @@ async fn run_calibration_and_sync(
                 }
             }
             let holdings_count = st.holdings.len();
+            if trades_reconciled_cleanly && !st.halted_order_symbols.is_empty() {
+                let cleared_syms: Vec<String> = st.halted_order_symbols.keys().cloned().collect();
+                st.halted_order_symbols.clear();
+                for sym in cleared_syms {
+                    let _ = st.store.resolve_notification(
+                        &format!("order_unknown_state:{sym}"),
+                        "success",
+                        &format!("{sym} Spot order status reconciled"),
+                        "Exchange balances and trade history verified cleanly; protective execution resumed.",
+                        true,
+                        now_ms,
+                    );
+                }
+            }
             push_activity_event(
                 &mut st,
                 "sync",
@@ -1582,8 +2545,31 @@ async fn run_calibration_and_sync(
                     "Processed {total_bars} historical 15m bars and reconciled {holdings_count} Spot holdings."
                 ),
             );
-            persist_inner(&mut st);
+            let _ = run_situational_decision_cycle_on_inner(&mut st, true, now_ms);
         } else {
+            if trades_reconciled_cleanly {
+                if let Some(prev_halted) = st
+                    .store
+                    .get_kv(&format!("halted_orders:{era}"))
+                    .ok()
+                    .flatten()
+                    .and_then(|v| {
+                        serde_json::from_value::<BTreeMap<String, HaltedOrderRecord>>(v).ok()
+                    })
+                {
+                    for sym in prev_halted.keys() {
+                        let _ = st.store.resolve_notification(
+                            &format!("order_unknown_state:{sym}"),
+                            "success",
+                            &format!("{sym} Spot order status reconciled"),
+                            "Exchange balances and trade history verified cleanly; protective execution resumed.",
+                            true,
+                            now_ms,
+                        );
+                    }
+                }
+                let _ = st.store.set_kv(&format!("halted_orders:{era}"), &json!({}));
+            }
             let _ = st.store.save_holdings(&era, &holdings);
             if let Ok(cal_val) = serde_json::to_value(&cal) {
                 let _ = st.store.set_kv(&format!("calibration:{era}"), &cal_val);
@@ -1610,9 +2596,17 @@ async fn run_calibration_and_sync(
     Ok(cal_out)
 }
 
-/// Runs one live market poll (and, ONLY when `!paused` and connected, evaluates calibrated
-/// 1x Halal Spot order actions on newly closed 15m bars).
+/// Runs one 20s live market poll across all 9 approved Halal coins:
+/// 1. Refreshes 90d (`1d`) + 30d (`4h`) Old History every 30 minutes (cached in SQLite).
+/// 2. Updates live quotes, `5m`/`15m` klines, and live order-flow & spread microstructure (`on_live_microstructure_detail`).
+/// 3. Checks fast 20s emergency protective floor stops on held Spot positions.
+/// 4. Every 10 minutes (`600s`), evaluates the full 9-coin `HOLD / BUY / SELL` situational decision cycle,
+///    committing SQLite WAL BEFORE any fail-closed idempotent 1x Halal Spot order execution.
 async fn poll_live_market_and_evaluate(state: &SharedState) {
+    // Skip (never queue) when another poll is already in flight: prevents duplicate order submission.
+    let Ok(_poll_guard) = state.poll_gate.try_lock() else {
+        return;
+    };
     let (venue, paused, live_armed) = {
         let st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
         (
@@ -1628,22 +2622,94 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
         .and_then(|v| v.load_binance_for_venue(venue).ok().flatten());
     let venue_connected = creds_opt.is_some();
 
-    let Ok(snaps) = fetch_approved_market_snapshots(venue, 30).await else {
+    let (_, snaps_res) = tokio::join!(
+        refresh_historical_context_if_needed(state, venue, false),
+        fetch_approved_market_snapshots_full(venue, 30, 120)
+    );
+    let Ok(snaps) = snaps_res else {
         return;
     };
 
-    let (actions, cash_micro, equity_micro, reserve_target, per_coin_cap, current_holdings, era) = {
+    let can_execute_orders =
+        !paused && venue_connected && (venue == VenueMode::Testnet || live_armed);
+
+    let (
+        sell_symbols,
+        buy_symbols,
+        cash_micro,
+        equity_micro,
+        reserve_target,
+        per_coin_cap,
+        current_holdings,
+        era,
+    ) = {
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
         if st.venue != venue {
             return;
         }
-        let acts = apply_market_snapshots_to_inner(&mut st, &snaps, false, venue_connected);
-        let eq = st.net_capital_micro.saturating_add(st.trading_profit_micro);
-        if st.tick_seq % 3 == 0 {
+        apply_market_snapshots_to_inner(&mut st, &snaps, false, venue_connected);
+        let now_ms = now_unix_ms();
+        let now_ts = now_ms.max(1) as u64;
+
+        let mut sells: Vec<String> = Vec::new();
+        let mut buys: Vec<String> = Vec::new();
+
+        // Fast 20s between-cycle protective floor-stop check on held Spot positions.
+        if can_execute_orders && !st.holdings.is_empty() {
+            let coin_inputs = build_situational_coin_inputs(&st);
+            let floor_alerts: Vec<EmergencyFloorAlert> =
+                st.aras.check_emergency_floor_protections(now_ts, &coin_inputs);
+            for al in floor_alerts {
+                if !st.halted_order_symbols.contains_key(&al.symbol) && !sells.contains(&al.symbol)
+                {
+                    sells.push(al.symbol);
+                }
+            }
+        }
+
+        // Explicit 10-minute (`600s`) situational `HOLD / BUY / SELL` evaluation across all 9 coins
+        // (and immediate promotion whenever a cold-boot `$0.00` placeholder cycle receives real quotes/history!).
+        // Commits `DecisionCycleRow` + Aras journal + slab to SQLite WAL BEFORE releasing lock!
+        let prev_cycle_was_unwarmed = st
+            .aras
+            .last_decision_cycle
+            .as_ref()
+            .map(|cy| {
+                cy.coin_decisions.iter().any(|c| c.price <= 0.0)
+                    || (!st.aras.bars_1d.is_empty()
+                        && cy
+                            .historical_profiles
+                            .values()
+                            .all(|p| p.daily_bars_count == 0))
+            })
+            .unwrap_or(true);
+        if st.aras.is_situational_cycle_due(now_ts)
+            || (!st.quotes.is_empty() && prev_cycle_was_unwarmed)
+        {
+            let rep = run_situational_decision_cycle_on_inner(&mut st, venue_connected, now_ms);
+            if can_execute_orders {
+                for sym in rep.sell_symbols {
+                    if !st.halted_order_symbols.contains_key(&sym) && !sells.contains(&sym) {
+                        sells.push(sym);
+                    }
+                }
+                for sym in rep.buy_symbols {
+                    if !st.halted_order_symbols.contains_key(&sym)
+                        && !sells.contains(&sym)
+                        && !buys.contains(&sym)
+                    {
+                        buys.push(sym);
+                    }
+                }
+            }
+        } else if !sells.is_empty() || st.tick_seq % 3 == 0 {
             persist_inner(&mut st);
         }
+
+        let (_, eq) = wallet_and_conservative_equity_micro(&st);
         (
-            acts,
+            sells,
+            buys,
             st.cash_micro,
             eq,
             st.aras.caps.reserve_target,
@@ -1654,71 +2720,172 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
     };
 
     // Strictly zero orders when paused or without verified credentials (or unconfirmed Live).
-    if !paused && venue_connected && (venue == VenueMode::Testnet || live_armed) && !actions.is_empty()
-    {
+    if can_execute_orders && (!sell_symbols.is_empty() || !buy_symbols.is_empty()) {
         if let Some(creds) = creds_opt {
-            for (pair, act) in actions {
-                let base_sym = pair.strip_suffix("USDT").unwrap_or(&pair);
-                if act == "buy" {
-                    if current_holdings.iter().any(|h| h.sym == base_sym && h.qty > 0.0) {
-                        continue;
-                    }
-                    let min_reserve_micro =
-                        ((equity_micro.max(0) as f64) * reserve_target.clamp(0.10, 0.90)).round()
-                            as i64;
-                    let deployable_micro = cash_micro.saturating_sub(min_reserve_micro);
-                    let max_coin_micro =
-                        ((equity_micro.max(0) as f64) * per_coin_cap.clamp(0.05, 0.35)).round()
-                            as i64;
-                    let order_micro = deployable_micro.min(max_coin_micro);
-                    let quote_usd = (order_micro as f64) / 1_000_000.0;
-                    if quote_usd < 12.0 {
-                        continue;
-                    }
-                    let req = SpotMarketOrderRequest {
-                        symbol: pair.clone(),
-                        side: "BUY".to_string(),
-                        quote_order_qty_usd: Some(quote_usd),
-                        base_qty: None,
-                        client_order_id: generate_client_order_id(),
-                    };
-                    if let Ok(SpotMarketOrderOutcome::Executed(rec)) =
-                        submit_spot_market_order_idempotent(
-                            venue,
-                            creds.api_key(),
-                            creds.api_secret(),
-                            &req,
-                        )
-                        .await
-                    {
-                        record_executed_order(state, &era, &rec.symbol, "BUY", rec.executed_qty, rec.cumulative_quote_qty, rec.avg_fill_price, rec.fee_usd, &rec.client_order_id);
+            let mut running_cash_micro = cash_micro;
+
+            // 1. Execute protective / 10m SELL decisions first so freed quote cash reconciles cleanly.
+            for base_sym in sell_symbols {
+                let already_halted = state
+                    .inner
+                    .lock()
+                    .map(|st| st.halted_order_symbols.contains_key(&base_sym))
+                    .unwrap_or(true);
+                if already_halted {
+                    continue;
+                }
+                let Some(held) = current_holdings
+                    .iter()
+                    .find(|h| h.sym == base_sym && h.qty > 0.0)
+                else {
+                    continue;
+                };
+                if held.value_usd < 12.0 {
+                    continue;
+                }
+                let pair = format!("{base_sym}USDT");
+                let cid = generate_client_order_id();
+                let req = SpotMarketOrderRequest {
+                    symbol: pair,
+                    side: "SELL".to_string(),
+                    quote_order_qty_usd: None,
+                    base_qty: Some(held.qty),
+                    client_order_id: cid.clone(),
+                };
+                match submit_spot_market_order_idempotent(
+                    venue,
+                    creds.api_key(),
+                    creds.api_secret(),
+                    &req,
+                )
+                .await
+                {
+                    Ok(SpotMarketOrderOutcome::Executed(rec)) => {
+                        running_cash_micro = running_cash_micro.saturating_add(
+                            (rec.cumulative_quote_qty * 1_000_000.0).round() as i64,
+                        );
+                        record_executed_order(
+                            state,
+                            &era,
+                            &rec.symbol,
+                            "SELL",
+                            rec.executed_qty,
+                            rec.cumulative_quote_qty,
+                            rec.avg_fill_price,
+                            rec.fee_usd,
+                            &rec.client_order_id,
+                        );
                         let _ = run_calibration_and_sync(state, venue, None).await;
                     }
-                } else if act == "sell" {
-                    let Some(held) = current_holdings.iter().find(|h| h.sym == base_sym && h.qty > 0.0) else {
-                        continue;
-                    };
-                    if held.value_usd < 12.0 {
-                        continue;
+                    Ok(SpotMarketOrderOutcome::HaltedUnknownState {
+                        client_order_id,
+                        reason,
+                    }) => {
+                        record_halted_unknown_order(
+                            state,
+                            &era,
+                            &base_sym,
+                            "SELL",
+                            &client_order_id,
+                            &reason,
+                        );
                     }
-                    let req = SpotMarketOrderRequest {
-                        symbol: pair.clone(),
-                        side: "SELL".to_string(),
-                        quote_order_qty_usd: None,
-                        base_qty: Some(held.qty),
-                        client_order_id: generate_client_order_id(),
-                    };
-                    if let Ok(SpotMarketOrderOutcome::Executed(rec)) =
-                        submit_spot_market_order_idempotent(
-                            venue,
-                            creds.api_key(),
-                            creds.api_secret(),
-                            &req,
-                        )
-                        .await
-                    {
-                        record_executed_order(state, &era, &rec.symbol, "SELL", rec.executed_qty, rec.cumulative_quote_qty, rec.avg_fill_price, rec.fee_usd, &rec.client_order_id);
+                    Err(err) => {
+                        let msg = friendly_adapter_error(&err);
+                        record_halted_unknown_order(
+                            state,
+                            &era,
+                            &base_sym,
+                            "SELL",
+                            &cid,
+                            &msg,
+                        );
+                    }
+                }
+            }
+
+            // 2. Execute 10-minute BUY decisions respecting `reserve_target`, `per_coin_cap`, and `$12` minimum notional.
+            let min_reserve_micro =
+                ((equity_micro.max(0) as f64) * reserve_target.clamp(0.10, 0.90)).round() as i64;
+            let max_coin_micro =
+                ((equity_micro.max(0) as f64) * per_coin_cap.clamp(0.05, 0.35)).round() as i64;
+
+            for base_sym in buy_symbols {
+                let already_halted = state
+                    .inner
+                    .lock()
+                    .map(|st| st.halted_order_symbols.contains_key(&base_sym))
+                    .unwrap_or(true);
+                if already_halted {
+                    continue;
+                }
+                if current_holdings
+                    .iter()
+                    .any(|h| h.sym == base_sym && h.qty > 0.0)
+                {
+                    continue;
+                }
+                let deployable_micro = running_cash_micro.saturating_sub(min_reserve_micro);
+                let order_micro = deployable_micro.min(max_coin_micro);
+                let quote_usd = (order_micro as f64) / 1_000_000.0;
+                if quote_usd < 12.0 {
+                    continue;
+                }
+                let pair = format!("{base_sym}USDT");
+                let cid = generate_client_order_id();
+                let req = SpotMarketOrderRequest {
+                    symbol: pair,
+                    side: "BUY".to_string(),
+                    quote_order_qty_usd: Some(quote_usd),
+                    base_qty: None,
+                    client_order_id: cid.clone(),
+                };
+                match submit_spot_market_order_idempotent(
+                    venue,
+                    creds.api_key(),
+                    creds.api_secret(),
+                    &req,
+                )
+                .await
+                {
+                    Ok(SpotMarketOrderOutcome::Executed(rec)) => {
+                        running_cash_micro = running_cash_micro.saturating_sub(order_micro);
+                        record_executed_order(
+                            state,
+                            &era,
+                            &rec.symbol,
+                            "BUY",
+                            rec.executed_qty,
+                            rec.cumulative_quote_qty,
+                            rec.avg_fill_price,
+                            rec.fee_usd,
+                            &rec.client_order_id,
+                        );
                         let _ = run_calibration_and_sync(state, venue, None).await;
+                    }
+                    Ok(SpotMarketOrderOutcome::HaltedUnknownState {
+                        client_order_id,
+                        reason,
+                    }) => {
+                        record_halted_unknown_order(
+                            state,
+                            &era,
+                            &base_sym,
+                            "BUY",
+                            &client_order_id,
+                            &reason,
+                        );
+                    }
+                    Err(err) => {
+                        let msg = friendly_adapter_error(&err);
+                        record_halted_unknown_order(
+                            state,
+                            &era,
+                            &base_sym,
+                            "BUY",
+                            &cid,
+                            &msg,
+                        );
                     }
                 }
             }
@@ -1726,6 +2893,76 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
     }
 
     let _ = snapshot_and_broadcast(state);
+}
+
+/// Fail-closed per-symbol execution halt whenever a Spot order outcome is ambiguous or errors.
+/// Persists the halt in SQLite WAL (`halted_orders:<era>`), logs a Shield timeline item, and
+/// upserts `critical` notification `dedup_key = "order_unknown_state:<SYM>"` (auto-resolved once
+/// a clean `/api/v3/account` + `/api/v3/myTrades` sync reconciles actual exchange state).
+fn record_halted_unknown_order(
+    state: &SharedState,
+    era: &str,
+    base_sym: &str,
+    side: &str,
+    client_order_id: &str,
+    raw_reason: &str,
+) {
+    let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+    let now_ms = now_unix_ms();
+    let canon = canonical_halal_symbol(base_sym)
+        .unwrap_or(base_sym)
+        .to_ascii_uppercase();
+    let clean_reason = clean_ui_text(raw_reason);
+    let rec = HaltedOrderRecord {
+        symbol: canon.clone(),
+        side: side.to_ascii_uppercase(),
+        client_order_id: client_order_id.to_string(),
+        halted_ts_ms: now_ms,
+        reason: clean_reason.clone(),
+    };
+    if st.era == era {
+        st.halted_order_symbols.insert(canon.clone(), rec);
+    } else {
+        let mut map = st
+            .store
+            .get_kv(&format!("halted_orders:{era}"))
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value::<BTreeMap<String, HaltedOrderRecord>>(v).ok())
+            .unwrap_or_default();
+        map.insert(canon.clone(), rec);
+        if let Ok(val) = serde_json::to_value(&map) {
+            let _ = st.store.set_kv(&format!("halted_orders:{era}"), &val);
+        }
+    }
+    let body = format!(
+        "Paused repeat {side} orders on {canon} after an unconfirmed exchange response ({clean_reason}). Orders on {canon} remain blocked until balance and trade sync confirms status."
+    );
+    let _ = st.store.upsert_notification(&NotificationUpsert {
+        dedup_key: &format!("order_unknown_state:{canon}"),
+        category: "engine",
+        severity: "critical",
+        title: &format!("{canon} order verification required"),
+        body: &body,
+        target_view: "overview",
+        target_card: "trades",
+        resolved: false,
+        increment_occurrence: true,
+        reopen_unread: true,
+        now_ms,
+    });
+    push_activity_event_typed(
+        &mut st,
+        ActivityKind::Shield,
+        Some(&canon),
+        &format!("{canon} order paused pending verification"),
+        &body,
+        vec![
+            "Duplicate-order guard".to_string(),
+            "Awaiting balance sync".to_string(),
+        ],
+    );
+    persist_inner(&mut st);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1829,14 +3066,143 @@ async fn get_bootstrap(State(state): State<SharedState>) -> Json<Value> {
 async fn get_stream(
     State(state): State<SharedState>,
 ) -> Sse<impl futures_core::Stream<Item = Result<Event, Infallible>>> {
+    let prev_receivers = state.tx.receiver_count();
     let rx = state.tx.subscribe();
+
+    // When all sessions were closed (`prev_receivers == 0`) and the user re-opens a session,
+    // run a non-blocking session re-open calibration pass if not already active or just completed.
+    if prev_receivers == 0 {
+        let should_reopen_cal = {
+            let st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let cs = st.aras.calibration_status();
+            let now_ms = now_unix_ms().max(1) as u64;
+            let last_done = cs.completed_ts_ms.unwrap_or(0);
+            !cs.active && (cs.run_id == 0 || now_ms.saturating_sub(last_done) > 800)
+        };
+        if should_reopen_cal {
+            let _ = start_nonblocking_aras_calibration(&state, "startup");
+        } else {
+            let _ = snapshot_and_broadcast(&state);
+        }
+    }
+
     Sse::new(SseBroadcastStream::new(rx)).keep_alive(KeepAlive::default())
 }
 
-async fn post_workspace(
+fn apply_prefs_and_workspace_payload(
+    st: &mut AppInner,
+    venue_connected: bool,
+    payload: Value,
+) -> Result<(), String> {
+    if let Ok(patch) = serde_json::from_value::<WorkspacePrefsPatch>(payload.clone()) {
+        if patch.user_name.is_some()
+            || patch.card_order.is_some()
+            || patch.reset_card_order.is_some()
+            || patch.collapsed_groups.is_some()
+            || patch.window_geometry.is_some()
+        {
+            if let Some(ref order) = patch.card_order {
+                validate_card_order(order).map_err(|e| clean_ui_text(&e.to_string()))?;
+            }
+            let next_prefs = st
+                .store
+                .patch_workspace_prefs(&patch)
+                .map_err(|e| clean_ui_text(&e.to_string()))?;
+            st.prefs = next_prefs;
+        }
+    }
+
+    let current_paused = st.aras.autonomy_paused;
+    let allow_ws_pause_flip = st.seed_dummy_qa;
+    if let Some(obj) = payload.as_object() {
+        if !st.workspace.is_object() {
+            st.workspace = default_workspace(current_paused, &current_utc_month_key(now_unix_ms()));
+        }
+        if let Some(ws_obj) = st.workspace.as_object_mut() {
+            for (k, v) in obj {
+                if matches!(
+                    k.as_str(),
+                    "user_name"
+                        | "userName"
+                        | "card_order"
+                        | "cardOrder"
+                        | "reset_card_order"
+                        | "resetCardOrder"
+                        | "collapsed_groups"
+                        | "collapsedGroups"
+                        | "replace_collapsed_groups"
+                        | "replaceCollapsedGroups"
+                        | "window_geometry"
+                        | "windowGeometry"
+                        | "paused"
+                ) {
+                    continue;
+                }
+                ws_obj.insert(k.clone(), v.clone());
+            }
+        }
+        if let Some(req_paused) = obj.get("paused").and_then(Value::as_bool) {
+            if req_paused != current_paused {
+                let now_ms = now_unix_ms();
+                if req_paused {
+                    st.aras
+                        .set_autonomy_paused(true, now_ms.max(0) as u64);
+                } else if allow_ws_pause_flip || (venue_connected && st.venue == VenueMode::Testnet)
+                {
+                    st.aras
+                        .set_autonomy_paused(false, now_ms.max(0) as u64);
+                }
+                if st.aras.autonomy_paused != current_paused {
+                    let is_p = st.aras.autonomy_paused;
+                    let _ = st.store.upsert_notification(&NotificationUpsert {
+                        dedup_key: "engine_pause_state",
+                        category: "engine",
+                        severity: if is_p { "info" } else { "success" },
+                        title: if is_p {
+                            "Spot execution paused"
+                        } else {
+                            "Spot execution active"
+                        },
+                        body: if is_p {
+                            "No orders will be sent. Live prices and passive observation remain active."
+                        } else {
+                            "Calibrated 1x Halal Spot protection and reserve limits are active."
+                        },
+                        target_view: "overview",
+                        target_card: "activity",
+                        resolved: true,
+                        increment_occurrence: true,
+                        reopen_unread: true,
+                        now_ms,
+                    });
+                }
+            }
+        }
+    }
+
+    mirror_prefs_into_workspace(&mut st.workspace, &st.prefs, st.aras.autonomy_paused);
+    let _ = st.store.set_kv("workspace", &st.workspace);
+    Ok(())
+}
+
+async fn get_prefs(State(state): State<SharedState>) -> Json<Value> {
+    let prefs = {
+        let st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        st.prefs.clone()
+    };
+    Json(json!({
+        "ok": true,
+        "user_name": prefs.user_name,
+        "card_order": prefs.card_order,
+        "collapsed_groups": prefs.collapsed_groups,
+        "prefs": prefs
+    }))
+}
+
+async fn post_prefs(
     State(state): State<SharedState>,
     Json(payload): Json<Value>,
-) -> Json<Value> {
+) -> Response {
     let venue_connected = {
         let venue = state.inner.lock().unwrap_or_else(|e| e.into_inner()).venue;
         state
@@ -1846,34 +3212,369 @@ async fn post_workspace(
             .and_then(|v| v.has_binance_for_venue(venue).ok())
             .unwrap_or(false)
     };
-    let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
-    let current_paused = st.aras.autonomy_paused;
-    let mut next_ws = payload;
-    let allow_ws_pause_flip = st.seed_dummy_qa;
-    if let Some(req_paused) = next_ws.get("paused").and_then(Value::as_bool) {
-        if req_paused {
-            st.aras
-                .set_autonomy_paused(true, now_unix_ms().max(0) as u64);
-        } else if allow_ws_pause_flip || (venue_connected && st.venue == VenueMode::Testnet) {
-            st.aras
-                .set_autonomy_paused(false, now_unix_ms().max(0) as u64);
-        } else if let Some(obj) = next_ws.as_object_mut() {
-            obj.insert("paused".to_string(), Value::Bool(current_paused));
+    let res = {
+        let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        apply_prefs_and_workspace_payload(&mut st, venue_connected, payload)
+            .map(|()| (st.prefs.clone(), st.workspace.clone()))
+    };
+    match res {
+        Ok((prefs, ws)) => {
+            let snap = snapshot_and_broadcast(&state);
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "ok": true,
+                    "user_name": prefs.user_name,
+                    "card_order": prefs.card_order,
+                    "collapsed_groups": prefs.collapsed_groups,
+                    "prefs": prefs,
+                    "workspace": ws,
+                    "snapshot": snap
+                })),
+            )
+                .into_response()
         }
-    } else if let Some(obj) = next_ws.as_object_mut() {
-        obj.insert("paused".to_string(), Value::Bool(current_paused));
+        Err(msg) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": msg })),
+        )
+            .into_response(),
     }
-    st.workspace = next_ws;
-    let _ = st.store.set_kv("workspace", &st.workspace);
-    Json(json!({ "ok": true, "workspace": st.workspace }))
+}
+
+async fn post_workspace(
+    State(state): State<SharedState>,
+    Json(payload): Json<Value>,
+) -> Response {
+    post_prefs(State(state), Json(payload)).await
+}
+
+/// Starts a real non-blocking 4-stage Aras calibration pass:
+/// `initializing -> syncing_feeds -> calibrating_priors -> ready`.
+/// Commits Stage 1 and `dedup_key = "aras_calibration"` to SQLite BEFORE any network I/O,
+/// then verifies exchange clock offset, refreshes Halal market feeds, and runs non-destructive
+/// `Aras::recalibrate_at` (preserving 100% of learned weights, regime atoms, and memory).
+fn start_nonblocking_aras_calibration(
+    state: &SharedState,
+    trigger: &str,
+) -> CalibrationRuntimeStatus {
+    let norm_trigger = if trigger.trim().eq_ignore_ascii_case("manual") {
+        "manual"
+    } else {
+        "startup"
+    };
+
+    let (initial_status, already_active) = {
+        let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if st.aras.calibration_status().active && norm_trigger == "startup" {
+            (st.aras.calibration_status().clone(), true)
+        } else {
+            let now_ms = now_unix_ms();
+            let s1 = st.aras.begin_calibration_stage(
+                norm_trigger,
+                CalibrationStage::Initializing,
+                now_ms.max(1) as u64,
+            );
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "aras_calibration",
+                category: "calibration",
+                severity: "info",
+                title: &s1.headline,
+                body: &s1.detail,
+                target_view: "overview",
+                target_card: "activity",
+                resolved: false,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms,
+            });
+            (s1, false)
+        }
+    };
+
+    let _ = snapshot_and_broadcast(state);
+    if already_active {
+        return initial_status;
+    }
+
+    let bg = state.clone();
+    let trig = norm_trigger.to_string();
+    let expected_run_id = initial_status.run_id;
+    tokio::spawn(async move {
+        let _guard = bg.calib_gate.lock().await;
+        let (venue, seed_dummy) = {
+            let st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+            (st.venue, st.seed_dummy_qa)
+        };
+
+        // Stage 1: Verify clock offset (zero DB locks held across network I/O).
+        if seed_dummy {
+            tokio::time::sleep(Duration::from_millis(220)).await;
+        } else {
+            match probe_public_server_clock(venue).await {
+                Ok((_, skew_ms)) => {
+                    let mut st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+                    st.last_clock_offset_ms = skew_ms;
+                }
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(180)).await;
+                }
+            }
+        }
+
+        // Stage 2: Syncing Halal market feeds.
+        {
+            let mut st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let now_ms = now_unix_ms();
+            let mut s2 = st.aras.begin_calibration_stage(
+                &trig,
+                CalibrationStage::SyncingFeeds,
+                now_ms.max(1) as u64,
+            );
+            s2.run_id = expected_run_id;
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "aras_calibration",
+                category: "calibration",
+                severity: "info",
+                title: &s2.headline,
+                body: &s2.detail,
+                target_view: "overview",
+                target_card: "activity",
+                resolved: false,
+                increment_occurrence: false,
+                reopen_unread: false,
+                now_ms,
+            });
+        }
+        let _ = snapshot_and_broadcast(&bg);
+
+        if seed_dummy {
+            {
+                let mut st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+                let now_ms = now_unix_ms();
+                if st.aras.bars_1d.len() < APPROVED_COINS.len() || st.aras.bars.is_empty() {
+                    let quotes_clone = st.quotes.clone();
+                    let inner_ref: &mut AppInner = &mut st;
+                    seed_dummy_historical_and_microstructure(
+                        &inner_ref.store,
+                        &mut inner_ref.aras,
+                        &quotes_clone,
+                        now_ms,
+                    );
+                    st.last_history_refresh_ms = now_ms;
+                    st.last_market_poll_ms = now_ms;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(220)).await;
+        } else {
+            let force_hist = trig == "manual";
+            let (_, snaps_res) = tokio::join!(
+                refresh_historical_context_if_needed(&bg, venue, force_hist),
+                fetch_approved_market_snapshots_full(venue, 120, 288)
+            );
+            if let Ok(snaps) = snaps_res {
+                let venue_connected = bg
+                    .vault
+                    .lock()
+                    .ok()
+                    .and_then(|v| v.has_binance_for_venue(venue).ok())
+                    .unwrap_or(false);
+                let mut st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+                if st.venue == venue {
+                    apply_market_snapshots_to_inner(&mut st, &snaps, true, venue_connected);
+                }
+            }
+        }
+
+        // Stage 3: Calibrating priors & verifying bounds.
+        {
+            let mut st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let now_ms = now_unix_ms();
+            let mut s3 = st.aras.begin_calibration_stage(
+                &trig,
+                CalibrationStage::CalibratingPriors,
+                now_ms.max(1) as u64,
+            );
+            s3.run_id = expected_run_id;
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "aras_calibration",
+                category: "calibration",
+                severity: "info",
+                title: &s3.headline,
+                body: &s3.detail,
+                target_view: "overview",
+                target_card: "learning",
+                resolved: false,
+                increment_occurrence: false,
+                reopen_unread: false,
+                now_ms,
+            });
+        }
+        let _ = snapshot_and_broadcast(&bg);
+        tokio::time::sleep(Duration::from_millis(220)).await;
+
+        // Stage 4: Complete non-destructive recalibration, auto-resolve notification,
+        // and immediately evaluate a fresh 10-minute (`600s`) 9-coin `HOLD / BUY / SELL` cycle!
+        {
+            let venue_connected = bg
+                .vault
+                .lock()
+                .ok()
+                .and_then(|v| v.has_binance_for_venue(venue).ok())
+                .unwrap_or(false);
+            let mut st = bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let now_ms = now_unix_ms();
+            let rep = st.aras.recalibrate_at(&trig, now_ms.max(1) as u64);
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "aras_calibration",
+                category: "calibration",
+                severity: "success",
+                title: &rep.status.headline,
+                body: &rep.status.detail,
+                target_view: "overview",
+                target_card: "learning",
+                resolved: true,
+                increment_occurrence: false,
+                reopen_unread: false,
+                now_ms,
+            });
+            let api_ok = venue_connected || st.seed_dummy_qa;
+            let _ = run_situational_decision_cycle_on_inner(&mut st, api_ok, now_ms);
+        }
+        let _ = snapshot_and_broadcast(&bg);
+    });
+
+    initial_status
+}
+
+#[derive(Default, Deserialize)]
+struct ArasRecalibrateReq {
+    #[serde(default)]
+    trigger: Option<String>,
+}
+
+async fn post_aras_recalibrate(
+    State(state): State<SharedState>,
+    body: Option<Json<ArasRecalibrateReq>>,
+) -> Response {
+    let trig = body
+        .and_then(|b| b.0.trigger)
+        .unwrap_or_else(|| "manual".to_string());
+    let cs = start_nonblocking_aras_calibration(&state, &trig);
+    let clock_skew = state
+        .inner
+        .lock()
+        .map(|s| s.last_clock_offset_ms)
+        .unwrap_or(0);
+    let cal_json = build_calibration_status_json(&cs, clock_skew);
+    let snap = snapshot_and_broadcast(&state);
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "calibration_status": cal_json,
+            "calibrationStatus": cal_json,
+            "snapshot": snap
+        })),
+    )
+        .into_response()
+}
+
+async fn get_notifications(State(state): State<SharedState>) -> Json<Value> {
+    let (items, unread) = {
+        let st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let list = st.store.list_notifications(false, 100).unwrap_or_default();
+        let cnt = st.store.unread_notifications_count().unwrap_or(0);
+        (list, cnt)
+    };
+    Json(json!({
+        "ok": true,
+        "notifications": items,
+        "unread_notifications_count": unread,
+        "unreadNotificationsCount": unread
+    }))
 }
 
 #[derive(Deserialize)]
+struct NotificationActionReq {
+    action: String,
+    #[serde(default)]
+    id: Option<i64>,
+    #[serde(default, alias = "dedupKey")]
+    dedup_key: Option<String>,
+}
+
+async fn post_notifications_action(
+    State(state): State<SharedState>,
+    Json(req): Json<NotificationActionReq>,
+) -> Response {
+    let parsed_action = match req.action.trim().to_ascii_lowercase().as_str() {
+        "mark_read" | "markread" | "read" => NotificationAction::MarkRead {
+            id: req.id,
+            dedup_key: req.dedup_key.clone(),
+        },
+        "mark_all_read" | "markallread" | "read_all" => NotificationAction::MarkAllRead,
+        "dismiss" | "archive" => NotificationAction::Dismiss {
+            id: req.id,
+            dedup_key: req.dedup_key.clone(),
+        },
+        "clear_all" | "clearall" => NotificationAction::ClearAll,
+        "resolve" | "acknowledge" => NotificationAction::Resolve {
+            id: req.id,
+            dedup_key: req.dedup_key.clone(),
+        },
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "Unsupported notification action." })),
+            )
+                .into_response();
+        }
+    };
+
+    let res = {
+        let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        st.store
+            .apply_notification_action(&parsed_action, now_unix_ms())
+            .map(|changed| {
+                let items = st.store.list_notifications(false, 100).unwrap_or_default();
+                let unread = st.store.unread_notifications_count().unwrap_or(0);
+                (changed, items, unread)
+            })
+            .map_err(|e| clean_ui_text(&e.to_string()))
+    };
+
+    match res {
+        Ok((changed, items, unread)) => {
+            let snap = snapshot_and_broadcast(&state);
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "ok": true,
+                    "changed": changed,
+                    "notifications": items,
+                    "unread_notifications_count": unread,
+                    "unreadNotificationsCount": unread,
+                    "snapshot": snap
+                })),
+            )
+                .into_response()
+        }
+        Err(msg) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": msg })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Default, Deserialize)]
 struct SaveBinanceReq {
-    venue: String,
-    #[serde(rename = "apiKey")]
+    #[serde(default)]
+    venue: Option<String>,
+    #[serde(default, alias = "apiKey")]
     api_key: String,
-    #[serde(rename = "apiSecret")]
+    #[serde(default, alias = "apiSecret")]
     api_secret: String,
 }
 
@@ -1881,9 +3582,51 @@ async fn post_save_binance(
     State(state): State<SharedState>,
     Json(req): Json<SaveBinanceReq>,
 ) -> Response {
-    let target_venue = match parse_venue_str(&req.venue) {
-        Ok(v) => v,
-        Err(msg) => {
+    let explicit_venue_opt = match req
+        .venue
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"))
+    {
+        Some(raw) => match parse_venue_str(raw) {
+            Ok(v) => Some(v),
+            Err(msg) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": msg })),
+                )
+                    .into_response();
+            }
+        },
+        None => None,
+    };
+
+    let verify_res = match explicit_venue_opt {
+        Some(v) => verify_and_fetch_account(v, &req.api_key, &req.api_secret).await,
+        None => auto_detect_and_verify_account(&req.api_key, &req.api_secret).await,
+    };
+
+    let verified = match verify_res {
+        Ok(acc) => acc,
+        Err(err) => {
+            let msg = friendly_adapter_error(&err);
+            {
+                let st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = st.store.upsert_notification(&NotificationUpsert {
+                    dedup_key: "binance_connection",
+                    category: "exchange",
+                    severity: "warning",
+                    title: "Exchange key check declined",
+                    body: &msg,
+                    target_view: "settings",
+                    target_card: "",
+                    resolved: false,
+                    increment_occurrence: true,
+                    reopen_unread: true,
+                    now_ms: now_unix_ms(),
+                });
+            }
+            let _ = snapshot_and_broadcast(&state);
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "ok": false, "error": msg })),
@@ -1892,18 +3635,7 @@ async fn post_save_binance(
         }
     };
 
-    let verified = match verify_and_fetch_account(target_venue, &req.api_key, &req.api_secret).await
-    {
-        Ok(acc) => acc,
-        Err(err) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "ok": false, "error": friendly_adapter_error(&err) })),
-            )
-                .into_response();
-        }
-    };
-
+    let target_venue = verified.venue;
     let meta = {
         let v = match state.vault.lock() {
             Ok(g) => g,
@@ -1934,35 +3666,75 @@ async fn post_save_binance(
         }
     };
 
-    // Switch active venue to `target_venue` (forcing `paused = true` on `Live` or fresh key save).
-    {
+    // Commit SQLite WAL updates (venue, strict `"live"` vs `"paper"` era isolation, Zakat mode,
+    // IP monitoring state, and `dedup_key = "binance_connection"`) BEFORE calibration network I/O!
+    let target_era = {
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let now_ms = now_unix_ms();
         persist_inner(&mut st);
         let prev_venue = st.venue;
         st.venue = target_venue;
         st.era = era_for_venue(target_venue, st.seed_dummy_qa);
+        st.last_clock_offset_ms = verified.clock_offset_ms;
         if target_venue == VenueMode::Live || prev_venue != target_venue {
             st.live_confirmed_session = false;
             st.aras
-                .set_autonomy_paused(true, now_unix_ms().max(0) as u64);
+                .set_autonomy_paused(true, now_ms.max(0) as u64);
         }
         let era_copy = st.era.clone();
         load_era_state_into_inner(&mut st, &era_copy, true);
-        push_activity_event(
-            &mut st,
-            "sync",
-            &format!(
-                "Verified and saved {} API key ({})",
-                if target_venue == VenueMode::Live {
-                    "Official Live"
-                } else {
-                    "Spot Testnet"
-                },
+
+        let v_label = venue_display_label(target_venue);
+        let _ = st.store.upsert_notification(&NotificationUpsert {
+            dedup_key: "binance_connection",
+            category: "exchange",
+            severity: "success",
+            title: &format!("Binance {v_label} connected"),
+            body: &format!(
+                "Verified 1x Halal Spot permissions ({}) with withdrawals disabled.",
                 meta.masked_hint
             ),
-            "Spot-only permissions verified with withdrawals disabled.",
+            target_view: "settings",
+            target_card: "",
+            resolved: true,
+            increment_occurrence: true,
+            reopen_unread: true,
+            now_ms,
+        });
+        if target_venue == VenueMode::Testnet {
+            let _ = st.store.resolve_notification(
+                "outbound_ip_change",
+                "info",
+                "Outbound IP monitoring inactive on Spot Testnet",
+                "Practice keys do not require Live IP allowlist monitoring.",
+                true,
+                now_ms,
+            );
+        }
+
+        push_activity_event_typed(
+            &mut st,
+            ActivityKind::Reconciling,
+            None,
+            &format!("Connected Binance {v_label} key ({})", meta.masked_hint),
+            "Verified 1x Halal Spot permissions with withdrawals disabled.",
+            vec!["1x Halal Spot".to_string(), "Withdrawals disabled".to_string()],
         );
         persist_inner(&mut st);
+        era_copy
+    };
+
+    if target_venue == VenueMode::Live && !state.seed_dummy_qa {
+        let ip_bg = state.clone();
+        tokio::spawn(async move {
+            if let Ok(ip) = fetch_outbound_ipv4().await {
+                {
+                    let mut st = ip_bg.inner.lock().unwrap_or_else(|e| e.into_inner());
+                    st.outbound_ip = ip;
+                }
+                let _ = snapshot_and_broadcast(&ip_bg);
+            }
+        });
     }
 
     let calibration = match run_calibration_and_sync(&state, target_venue, Some(verified)).await {
@@ -1982,12 +3754,20 @@ async fn post_save_binance(
         Json(json!({
             "ok": true,
             "venue": venue_str(target_venue),
+            "era": target_era,
+            "ipMonitoringRequired": target_venue == VenueMode::Live,
             "maskedKeyHint": meta.masked_hint,
             "calibration": calibration,
             "snapshot": snap
         })),
     )
         .into_response()
+}
+
+#[derive(Default, Deserialize)]
+struct DisconnectBinanceReq {
+    #[serde(default)]
+    venue: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1997,19 +3777,29 @@ struct VenueOnlyReq {
 
 async fn post_disconnect_binance(
     State(state): State<SharedState>,
-    Json(req): Json<VenueOnlyReq>,
+    body: Option<Json<DisconnectBinanceReq>>,
 ) -> Response {
-    let target_venue = match parse_venue_str(&req.venue) {
-        Ok(v) => v,
-        Err(msg) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "ok": false, "error": msg })),
-            )
-                .into_response();
-        }
+    let req_venue_opt = body.and_then(|b| b.0.venue);
+    let active_venue = state.inner.lock().unwrap_or_else(|e| e.into_inner()).venue;
+    let target_venue = match req_venue_opt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto") && !s.eq_ignore_ascii_case("active"))
+    {
+        Some(raw) => match parse_venue_str(raw) {
+            Ok(v) => v,
+            Err(msg) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": msg })),
+                )
+                    .into_response();
+            }
+        },
+        None => active_venue,
     };
 
+    let delete_both = req_venue_opt.is_none();
     {
         let v = match state.vault.lock() {
             Ok(g) => g,
@@ -2028,12 +3818,25 @@ async fn post_disconnect_binance(
             )
                 .into_response();
         }
+        if delete_both {
+            let other = if target_venue == VenueMode::Live {
+                VenueMode::Testnet
+            } else {
+                VenueMode::Live
+            };
+            let _ = v.delete_binance_for_venue(other);
+        }
     }
 
     {
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let now_ms = now_unix_ms();
         let target_era = era_for_venue(target_venue, st.seed_dummy_qa);
         let _ = st.store.save_holdings(&target_era, &[]);
+        let _ = st.store.set_kv(&format!("held_floors:{target_era}"), &json!({}));
+        let _ = st
+            .store
+            .set_kv(&format!("halted_orders:{target_era}"), &json!({}));
         let _ = st.store.set_kv(
             &format!("accounting:{target_era}"),
             &json!({
@@ -2053,12 +3856,25 @@ async fn post_disconnect_binance(
                 .set_kv(&format!("calibration:{target_era}"), &uncal);
         }
 
-        if st.venue == target_venue {
+        if st.venue == target_venue || delete_both {
             st.live_confirmed_session = false;
             st.aras
-                .set_autonomy_paused(true, now_unix_ms().max(0) as u64);
+                .set_autonomy_paused(true, now_ms.max(0) as u64);
             st.cash_micro = 0;
             st.holdings.clear();
+            st.held_floors.clear();
+            let cleared_halted: Vec<String> = st.halted_order_symbols.keys().cloned().collect();
+            st.halted_order_symbols.clear();
+            for sym in cleared_halted {
+                let _ = st.store.resolve_notification(
+                    &format!("order_unknown_state:{sym}"),
+                    "info",
+                    &format!("{sym} order halt cleared on disconnect"),
+                    "Exchange key disconnected and runtime Spot execution paused.",
+                    true,
+                    now_ms,
+                );
+            }
             st.net_capital_micro = 0;
             st.trading_profit_micro = 0;
             st.extra_dep_micro = 0;
@@ -2066,13 +3882,28 @@ async fn post_disconnect_binance(
             st.elapsed_lunar_days = 0;
             st.calibration = CalibrationState::uncalibrated();
             st.reconciler = ThreeTierReconciler::new(1);
-            push_activity_event(
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "binance_connection",
+                category: "exchange",
+                severity: "info",
+                title: "Exchange key disconnected",
+                body: "Spot execution paused and runtime balances cleared.",
+                target_view: "settings",
+                target_card: "",
+                resolved: true,
+                increment_occurrence: true,
+                reopen_unread: false,
+                now_ms,
+            });
+            push_activity_event_typed(
                 &mut st,
-                "sync",
+                ActivityKind::Paused,
+                None,
                 "Disconnected Binance API key",
                 "Execution paused and runtime Spot balances cleared.",
+                Vec::new(),
             );
-            persist_inner(&mut st);
+            let _ = run_situational_decision_cycle_on_inner(&mut st, false, now_ms);
         }
     }
 
@@ -2119,6 +3950,8 @@ async fn post_switch_venue(
             } else {
                 st.cash_micro = 0;
                 st.holdings.clear();
+                st.held_floors.clear();
+                st.halted_order_symbols.clear();
                 st.net_capital_micro = 0;
                 st.trading_profit_micro = 0;
                 st.extra_dep_micro = 0;
@@ -2126,6 +3959,7 @@ async fn post_switch_venue(
                 st.elapsed_lunar_days = 0;
                 st.calibration = CalibrationState::uncalibrated();
                 st.reconciler = ThreeTierReconciler::new(1);
+                let _ = run_situational_decision_cycle_on_inner(&mut st, false, now_unix_ms());
             }
         }
         push_activity_event(
@@ -2262,30 +4096,57 @@ async fn post_engine_toggle(
             .set_autonomy_paused(req.paused, now_ms.max(0) as u64);
         if req.paused {
             st.live_confirmed_session = false;
-            push_activity_event(
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "engine_pause_state",
+                category: "engine",
+                severity: "info",
+                title: "Spot execution paused",
+                body: "No orders will be sent. Live prices and passive market observation remain active.",
+                target_view: "overview",
+                target_card: "activity",
+                resolved: true,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms,
+            });
+            push_activity_event_typed(
                 &mut st,
-                "watch",
+                ActivityKind::Paused,
+                None,
                 "Spot execution paused",
                 "No orders will be sent. Live prices and passive market observation remain active.",
+                Vec::new(),
             );
         } else {
             if st.venue == VenueMode::Live && req.confirm_live == Some(true) {
                 st.live_confirmed_session = true;
             }
             st.last_cycle_ms = now_ms;
-            let venue_title = if st.venue == VenueMode::Live {
-                "Official Live"
-            } else {
-                "Spot Testnet"
-            };
-            push_activity_event(
+            let venue_title = venue_display_label(st.venue);
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "engine_pause_state",
+                category: "engine",
+                severity: "success",
+                title: &format!("Activated {venue_title} 1x Halal Spot engine"),
+                body: "Calibrated risk caps and protective reserve limits are active.",
+                target_view: "overview",
+                target_card: "activity",
+                resolved: true,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms,
+            });
+            push_activity_event_typed(
                 &mut st,
-                "hold",
+                ActivityKind::Scanning,
+                None,
                 &format!("Activated {venue_title} 1x Halal Spot engine"),
                 "Calibrated risk caps and protective reserve limits are active.",
+                Vec::new(),
             );
         }
-        persist_inner(&mut st);
+        let api_ok = api_key_connected || st.seed_dummy_qa;
+        let _ = run_situational_decision_cycle_on_inner(&mut st, api_ok, now_ms);
         build_engine_json(&st, api_key_connected)
     };
 
@@ -2463,9 +4324,10 @@ async fn post_resolve_flow(
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
         let cls = FlowClassification::from_str(&req.classification);
         let era = st.era.clone();
+        let now_ms = now_unix_ms();
         match st
             .store
-            .resolve_balance_flow(&era, &req.flow_id, cls, now_unix_ms())
+            .resolve_balance_flow(&era, &req.flow_id, cls, now_ms)
         {
             Ok(res) => {
                 if !res.already_resolved {
@@ -2476,7 +4338,35 @@ async fn post_resolve_flow(
                         FlowClassification::ExchangeFee => "Exchange Fee".to_string(),
                         _ => "Personal Transfer".to_string(),
                     };
+                    let flow_label = st.last_flow_label.clone();
+                    let _ = st.store.resolve_notification(
+                        &format!("balance_flow:{}", req.flow_id),
+                        "success",
+                        "Balance change classified",
+                        &format!(
+                            "Confirmed as {flow_label}. Capital accounting updated with trading profit isolated."
+                        ),
+                        true,
+                        now_ms,
+                    );
+                    push_activity_event_typed(
+                        &mut st,
+                        ActivityKind::Reconciling,
+                        None,
+                        &format!("Classified balance flow as {flow_label}"),
+                        "Capital accounting updated cleanly with trading profit isolated.",
+                        Vec::new(),
+                    );
                     persist_inner(&mut st);
+                } else {
+                    let _ = st.store.resolve_notification(
+                        &format!("balance_flow:{}", req.flow_id),
+                        "success",
+                        "Balance change classified",
+                        "Capital accounting reconciled cleanly.",
+                        true,
+                        now_ms,
+                    );
                 }
                 Ok(res)
             }
@@ -2543,6 +4433,20 @@ async fn post_simulate_deposit(
                 m.close_micro = m.close_micro.saturating_add(delta_micro);
                 let _ = st.store.upsert_monthly_statement(&m);
             }
+            let amt_label = format_micro_usd(delta_micro);
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "balance_deposit",
+                category: "accounting",
+                severity: "success",
+                title: &format!("Matched {amt_label} deposit reconciled"),
+                body: "Net capital rebased cleanly without distorting trading profit.",
+                target_view: "overview",
+                target_card: "statements",
+                resolved: true,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms: now,
+            });
             persist_inner(&mut st);
         }
     }
@@ -2564,6 +4468,22 @@ async fn post_simulate_compliance_flip(State(state): State<SharedState>) -> Json
             st.purification_due_micro =
                 st.purification_due_micro.saturating_add(p.tainted_gain_micro);
             let _ = st.store.insert_purification(&st.era, &p);
+            let purif_str = format_micro_usd(p.tainted_gain_micro);
+            let _ = st.store.upsert_notification(&NotificationUpsert {
+                dedup_key: "compliance_purification",
+                category: "compliance",
+                severity: "warning",
+                title: "Purification amount isolated for Zakat review",
+                body: &format!(
+                    "Isolated {purif_str} from zakatable assets following a compliance status change."
+                ),
+                target_view: "overview",
+                target_card: "zakat",
+                resolved: false,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms: now,
+            });
             persist_inner(&mut st);
         }
     }
@@ -2689,25 +4609,65 @@ async fn get_zakat_export(
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct VerifyVenueReq {
+    #[serde(default)]
     env: Option<String>,
+    #[serde(default)]
     venue: Option<String>,
+    #[serde(default, alias = "apiKey")]
+    api_key: Option<String>,
+    #[serde(default, alias = "apiSecret")]
+    api_secret: Option<String>,
 }
 
 async fn post_verify_binance(
     State(state): State<SharedState>,
     Json(req): Json<VerifyVenueReq>,
-) -> Json<Value> {
+) -> Response {
+    if let (Some(k), Some(sec)) = (
+        req.api_key.as_deref().filter(|s| !s.trim().is_empty()),
+        req.api_secret.as_deref().filter(|s| !s.trim().is_empty()),
+    ) {
+        match auto_detect_and_verify_account(k, sec).await {
+            Ok(acc) => {
+                let v_str = venue_str(acc.venue);
+                let label = venue_display_label(acc.venue);
+                return (
+                    StatusCode::OK,
+                    Json(json!({
+                        "ok": true,
+                        "venue": v_str,
+                        "era": era_for_venue(acc.venue, state.seed_dummy_qa),
+                        "ipMonitoringRequired": acc.venue == VenueMode::Live,
+                        "spotOnly": acc.spot_only,
+                        "withdrawalsDisabled": acc.withdrawals_disabled,
+                        "message": format!("Verified · {label}")
+                    })),
+                )
+                    .into_response();
+            }
+            Err(err) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": friendly_adapter_error(&err) })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
     let raw = req
         .venue
         .as_deref()
         .or(req.env.as_deref())
-        .unwrap_or("testnet");
+        .unwrap_or("auto");
     let target_venue = if raw.eq_ignore_ascii_case("live") {
         VenueMode::Live
-    } else {
+    } else if raw.eq_ignore_ascii_case("testnet") {
         VenueMode::Testnet
+    } else {
+        state.inner.lock().unwrap_or_else(|e| e.into_inner()).venue
     };
     let has_key = state
         .vault
@@ -2735,16 +4695,20 @@ async fn post_verify_binance(
             "Connected · Testnet"
         }
     } else if target_venue == VenueMode::Live {
-        "Live selected · No API Key"
+        "Live · No API Key"
     } else {
-        "Testnet selected · No API Key"
+        "Testnet · No API Key"
     };
-    Json(json!({
-        "ok": true,
-        "venue": v_str,
-        "apiKeyConnected": has_key,
-        "message": msg
-    }))
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "venue": v_str,
+            "apiKeyConnected": has_key,
+            "message": msg
+        })),
+    )
+        .into_response()
 }
 
 async fn get_settings_ip(State(state): State<SharedState>) -> Json<Value> {
@@ -2769,6 +4733,27 @@ async fn get_settings_ip(State(state): State<SharedState>) -> Json<Value> {
     }))
 }
 
+async fn post_acknowledge_ip(
+    State(state): State<SharedState>,
+    _body: Option<Json<Value>>,
+) -> Json<Value> {
+    let ip = {
+        let st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let cur_ip = st.outbound_ip.clone();
+        let _ = st.store.resolve_notification(
+            "outbound_ip_change",
+            "info",
+            "Outbound IPv4 address confirmed",
+            &format!("Current device outbound IP ({cur_ip}) acknowledged."),
+            true,
+            now_unix_ms(),
+        );
+        cur_ip
+    };
+    let snap = snapshot_and_broadcast(&state);
+    Json(json!({ "ok": true, "ip": ip, "snapshot": snap }))
+}
+
 #[derive(Deserialize)]
 struct BackupExportReq {
     passphrase: String,
@@ -2781,9 +4766,25 @@ async fn post_backup_export(
     let (slab_bytes, db_bytes_res) = {
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
         persist_inner(&mut st);
-        let sb = fs::read(&st.slab_path).unwrap_or_default();
+        // Strip transient regenerable public multi-timeframe candles from the exported backup slab
+        // (leaving live `st.aras` untouched in RAM) so backup archives stay compact (< 1.5 MB).
+        let tmp_slab = st.data_dir.join("backup_export.tmp.slab");
+        let sb = {
+            let mut slim = st.aras.clone();
+            slim.bars_1d.clear();
+            slim.bars_4h.clear();
+            slim.bars_5m.clear();
+            let res = slim
+                .save_slab(&tmp_slab)
+                .ok()
+                .and_then(|_| fs::read(&tmp_slab).ok());
+            let _ = fs::remove_file(&tmp_slab);
+            let _ = fs::remove_file(st.data_dir.join("backup_export.tmp.slab.prev"));
+            res.unwrap_or_else(|| fs::read(&st.slab_path).unwrap_or_default())
+        };
         let tmp_db = st.data_dir.join("backup_snapshot.tmp.sqlite3");
         let dbr = st.store.snapshot_sqlite_bytes(&tmp_db);
+        st.store.shrink_memory();
         (sb, dbr)
     };
     let db_bytes = match db_bytes_res {
@@ -2957,10 +4958,12 @@ async fn post_backup_restore(
                             *ustore = reopened_u;
                         }
                     }
+                    let _ = st.store.normalize_paper_era();
                     st.v1_migrated = has_v1_migrated(&st.store);
                     if let Ok(Some(ws)) = st.store.get_kv("workspace") {
                         st.workspace = ws;
                     }
+                    st.prefs = st.store.load_workspace_prefs().unwrap_or_default();
                     if let Ok(Some(acc)) = st.store.get_kv("accounting") {
                         if let Some(s) = acc.get("venue").and_then(Value::as_str) {
                             st.venue = if s == "live" {
@@ -3016,10 +5019,33 @@ async fn post_backup_restore(
                 st.aras
                     .set_autonomy_paused(true, now_unix_ms().max(0) as u64);
             }
-            st.last_slab_bytes = loaded.used_state_bytes;
-            st.last_slab_crc = loaded.crc32c;
-            let _ = st.aras.save_slab(&st.slab_path);
+            if st.aras.bars_1d.is_empty() {
+                if st.seed_dummy_qa {
+                    let now_ms = now_unix_ms();
+                    let quotes_clone = st.quotes.clone();
+                    let inner_ref: &mut AppInner = &mut st;
+                    seed_dummy_historical_and_microstructure(
+                        &inner_ref.store,
+                        &mut inner_ref.aras,
+                        &quotes_clone,
+                        now_ms,
+                    );
+                    st.last_history_refresh_ms = now_ms;
+                } else {
+                    st.last_history_refresh_ms = 0;
+                    let bg = state.clone();
+                    let restore_venue = st.venue;
+                    tokio::spawn(async move {
+                        refresh_historical_context_if_needed(&bg, restore_venue, true).await;
+                    });
+                }
+            }
+            if let Ok((b, c)) = st.aras.save_slab(&st.slab_path) {
+                st.last_slab_bytes = b;
+                st.last_slab_crc = c;
+            }
         }
+        st.store.shrink_memory();
     }
 
     let snap = snapshot_and_broadcast(&state);
@@ -3166,6 +5192,7 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
     // Run V1 vault + ledger migration BEFORE `sweep_legacy_v1_artifacts` in normal mode!
     if !cfg.seed_dummy_qa {
         let _ = migrate_v1_for_data_dir(&cfg.data_dir, &mut store, &vault, None);
+        let _ = store.normalize_paper_era();
     }
     let _sweep = sweep_legacy_v1_artifacts(&cfg.data_dir);
 
@@ -3196,11 +5223,13 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
         };
         let mut cursor = store.load_sync_cursor(&era).map_err(|e| e.to_string())?;
         let _ = store.drain_aras_outbox(&era, &aras, &mut cursor);
-        let saved_ws = store
+        let mut saved_ws = store
             .get_kv("workspace")
             .ok()
             .flatten()
             .unwrap_or_else(|| default_workspace(false, "2026-12"));
+        let prefs = store.load_workspace_prefs().unwrap_or_default();
+        mirror_prefs_into_workspace(&mut saved_ws, &prefs, aras.autonomy_paused);
         let saved_acc = store.get_kv("accounting").ok().flatten();
         let net_capital_micro = saved_acc
             .as_ref()
@@ -3253,19 +5282,30 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
             .saturating_sub(holdings_micro)
             .max(0);
 
+        let _ = store.reconcile_notifications_on_startup(
+            &era,
+            true,
+            venue_display_label(venue),
+            aras.autonomy_paused,
+            now_ms,
+        );
+
         let (tx, _rx) = broadcast::channel::<String>(32);
-        let inner = Arc::new(Mutex::new(AppInner {
+        let dummy_quotes = seed_quotes();
+        let mut dummy_aras = aras;
+        seed_dummy_historical_and_microstructure(&store, &mut dummy_aras, &dummy_quotes, now_ms);
+        let mut dummy_inner = AppInner {
             data_dir: cfg.data_dir.clone(),
             slab_path,
             seed_dummy_qa: true,
             era,
             venue,
-            aras,
+            aras: dummy_aras,
             store,
             reconciler: ThreeTierReconciler::new(net_capital_micro.max(1)),
             news,
             cursor,
-            quotes: seed_quotes(),
+            quotes: dummy_quotes,
             holdings,
             cash_micro,
             tick_seq: 0,
@@ -3278,6 +5318,7 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
             elapsed_lunar_days: 284,
             last_flow_label,
             workspace: saved_ws,
+            prefs,
             outbound_ip: "94.200.148.22".to_string(),
             v1_migrated: false,
             calibration: CalibrationState {
@@ -3289,10 +5330,17 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
                 summary: "Calibrated on 1080 recent 15m bars across 9 Halal Spot coins.".to_string(),
             },
             last_cycle_ms: now_ms,
+            last_market_poll_ms: now_ms,
+            last_history_refresh_ms: now_ms,
+            last_clock_offset_ms: 0,
             orders_executed: 0,
             live_confirmed_session: false,
             activity_events: Vec::new(),
-        }));
+            held_floors: BTreeMap::new(),
+            halted_order_symbols: BTreeMap::new(),
+        };
+        let _ = run_situational_decision_cycle_on_inner(&mut dummy_inner, true, now_ms);
+        let inner = Arc::new(Mutex::new(dummy_inner));
 
         return Ok((
             SharedState {
@@ -3300,6 +5348,7 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
                 vault: Arc::new(Mutex::new(vault)),
                 update_store,
                 calib_gate: Arc::new(tokio::sync::Mutex::new(())),
+                poll_gate: Arc::new(tokio::sync::Mutex::new(())),
                 data_dir: cfg.data_dir.clone(),
                 seed_dummy_qa: true,
                 allow_local_update_test: cfg.allow_local_update_test,
@@ -3371,6 +5420,15 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
 
     let mut cursor = store.load_sync_cursor(&era).map_err(|e| e.to_string())?;
     let _ = store.drain_aras_outbox(&era, &aras, &mut cursor);
+    let prefs = store.load_workspace_prefs().unwrap_or_default();
+    mirror_prefs_into_workspace(&mut saved_ws, &prefs, initial_paused);
+    let _ = store.reconcile_notifications_on_startup(
+        &era,
+        active_key_connected,
+        venue_display_label(venue),
+        aras.autonomy_paused,
+        now_ms,
+    );
 
     let mut app_inner = AppInner {
         data_dir: cfg.data_dir.clone(),
@@ -3396,13 +5454,19 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
         elapsed_lunar_days: 0,
         last_flow_label: String::new(),
         workspace: saved_ws,
+        prefs,
         outbound_ip: "Detecting...".to_string(),
         v1_migrated,
         calibration: CalibrationState::uncalibrated(),
         last_cycle_ms: 0,
+        last_market_poll_ms: 0,
+        last_history_refresh_ms: 0,
+        last_clock_offset_ms: 0,
         orders_executed: 0,
         live_confirmed_session: false,
         activity_events: Vec::new(),
+        held_floors: BTreeMap::new(),
+        halted_order_symbols: BTreeMap::new(),
     };
     load_era_state_into_inner(&mut app_inner, &era, active_key_connected);
     if v1_migrated && app_inner.activity_events.is_empty() {
@@ -3438,6 +5502,7 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
             vault: Arc::new(Mutex::new(vault)),
             update_store,
             calib_gate: Arc::new(tokio::sync::Mutex::new(())),
+            poll_gate: Arc::new(tokio::sync::Mutex::new(())),
             data_dir: cfg.data_dir.clone(),
             seed_dummy_qa: false,
             allow_local_update_test: cfg.allow_local_update_test,
@@ -3451,9 +5516,14 @@ pub fn build_app_router(shared: SharedState) -> Router {
     Router::new()
         .route("/", get(get_index))
         .route("/api/health", get(get_health))
+        .route("/api/state", get(get_bootstrap))
         .route("/api/bootstrap", get(get_bootstrap))
         .route("/api/stream", get(get_stream))
+        .route("/api/prefs", get(get_prefs).post(post_prefs))
         .route("/api/workspace", post(post_workspace))
+        .route("/api/aras/recalibrate", post(post_aras_recalibrate))
+        .route("/api/notifications", get(get_notifications))
+        .route("/api/notifications/action", post(post_notifications_action))
         .route("/api/flows/resolve", post(post_resolve_flow))
         .route("/api/flows/simulate-deposit", post(post_simulate_deposit))
         .route(
@@ -3463,6 +5533,7 @@ pub fn build_app_router(shared: SharedState) -> Router {
         .route("/api/statements/:file", get(get_statement_export))
         .route("/api/zakat/:file", get(get_zakat_export))
         .route("/api/settings/binance/save", post(post_save_binance))
+        .route("/api/exchange/key", post(post_save_binance))
         .route(
             "/api/settings/binance/disconnect",
             post(post_disconnect_binance),
@@ -3472,6 +5543,7 @@ pub fn build_app_router(shared: SharedState) -> Router {
         .route("/api/engine/toggle", post(post_engine_toggle))
         .route("/api/settings/binance/verify", post(post_verify_binance))
         .route("/api/settings/ip", get(get_settings_ip))
+        .route("/api/settings/ip/acknowledge", post(post_acknowledge_ip))
         .route("/api/settings/telegram/save", post(post_telegram_save))
         .route(
             "/api/settings/telegram/disconnect",
@@ -3491,6 +5563,10 @@ pub fn build_app_router(shared: SharedState) -> Router {
 }
 
 pub fn spawn_background_loops(shared: &SharedState, tick_ms: u64) {
+    // Run non-blocking startup calibration (`initializing -> syncing_feeds -> calibrating_priors -> ready`)
+    // on every app/server boot so top-center progress and Notification Center update live.
+    let _ = start_nonblocking_aras_calibration(shared, "startup");
+
     if shared.seed_dummy_qa {
         let bg_state = shared.clone();
         tokio::spawn(async move {
@@ -3525,11 +5601,28 @@ pub fn spawn_background_loops(shared: &SharedState, tick_ms: u64) {
                                 && st.venue == VenueMode::Live
                             {
                                 changed_on_live = true;
-                                push_activity_event(
+                                let _ = st.store.upsert_notification(&NotificationUpsert {
+                                    dedup_key: "outbound_ip_change",
+                                    category: "security",
+                                    severity: "warning",
+                                    title: "Outbound IPv4 address changed",
+                                    body: &format!(
+                                        "New device IP {ip} detected. Update your Binance Live API IP allowlist if IP restriction is enabled."
+                                    ),
+                                    target_view: "settings",
+                                    target_card: "",
+                                    resolved: false,
+                                    increment_occurrence: true,
+                                    reopen_unread: true,
+                                    now_ms: now_unix_ms(),
+                                });
+                                push_activity_event_typed(
                                     &mut st,
-                                    "watch",
+                                    ActivityKind::Shield,
+                                    None,
                                     "Outbound IPv4 address changed",
                                     "Update your Binance Live API IP allowlist if IP restriction is enabled.",
+                                    Vec::new(),
                                 );
                             }
                             st.outbound_ip = ip.clone();
@@ -3570,10 +5663,18 @@ pub fn spawn_background_loops(shared: &SharedState, tick_ms: u64) {
         });
     }
 
-    // 2. Startup Initial Calibration (if active venue already has a saved API key) + 20s Live Market Poller.
+    // 2. Startup Initial Calibration (sequenced cleanly after boot calibration gate to avoid
+    // cold-boot 72-socket bursts on Windows) + fast 3s cold-boot retry + steady 20s Live Market Poller.
     {
         let mkt_state = shared.clone();
         tokio::spawn(async move {
+            // Yield briefly so `start_nonblocking_aras_calibration` acquires `calib_gate` first
+            // and populates `1d`/`4h`/`15m`/`5m` history + initial 9-coin decision cycle cleanly.
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            {
+                let _wait_boot_cal = mkt_state.calib_gate.lock().await;
+            }
+
             let startup_venue = mkt_state
                 .inner
                 .lock()
@@ -3588,6 +5689,27 @@ pub fn spawn_background_loops(shared: &SharedState, tick_ms: u64) {
             if has_key {
                 let _ = run_calibration_and_sync(&mkt_state, startup_venue, None).await;
             } else {
+                let quotes_ready = mkt_state
+                    .inner
+                    .lock()
+                    .map(|st| st.quotes.len() >= APPROVED_COINS.len())
+                    .unwrap_or(false);
+                if !quotes_ready {
+                    poll_live_market_and_evaluate(&mkt_state).await;
+                }
+            }
+
+            // Fast 3s cold-boot retries if Windows DNS/Firewall delayed initial socket warmup.
+            for _ in 0..3 {
+                let quotes_ready = mkt_state
+                    .inner
+                    .lock()
+                    .map(|st| st.quotes.len() >= APPROVED_COINS.len())
+                    .unwrap_or(false);
+                if quotes_ready {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(3)).await;
                 poll_live_market_and_evaluate(&mkt_state).await;
             }
 
@@ -3719,6 +5841,13 @@ pub fn run_main() -> ExitCode {
         });
     }
 
+    let initial_geom: Option<WindowGeometry> = shared
+        .inner
+        .lock()
+        .ok()
+        .and_then(|st| st.store.load_window_geometry().ok().flatten());
+    let geom_inner = Arc::clone(&shared.inner);
+
     let (tx_ready, rx_ready) = mpsc::channel::<Result<String, String>>();
     std::thread::spawn(move || {
         let rt = match build_tokio_runtime() {
@@ -3765,7 +5894,24 @@ pub fn run_main() -> ExitCode {
     };
 
     let _ = updater::APP_VERSION;
-    match launch_native_window(&url, "SBTA") {
+    let webview_data_dir = Some(
+        cfg.data_dir
+            .parent()
+            .map(|p| p.join("webview"))
+            .unwrap_or_else(|| updater::sbta_user_root_dir().join("webview")),
+    );
+    match launch_native_window_with_geometry_and_data_dir(
+        &url,
+        "SBTA",
+        initial_geom,
+        webview_data_dir,
+        move |geom| {
+            if let Ok(mut st) = geom_inner.lock() {
+                st.prefs.window_geometry = Some(geom.clone());
+                let _ = st.store.save_window_geometry(&geom);
+            }
+        },
+    ) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
@@ -3778,6 +5924,8 @@ pub fn run_main() -> ExitCode {
 mod tests {
     use super::*;
     use axum::extract::Query as AxumQuery;
+
+    static MOCK_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     fn make_test_cfg(dir: PathBuf, seed_dummy: bool) -> DaemonConfig {
         DaemonConfig {
@@ -3855,7 +6003,6 @@ mod tests {
 
     #[tokio::test]
     async fn full_binance_save_calibrate_toggle_venue_switch_and_disconnect_lifecycle() {
-        static MOCK_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
         let _env_guard = MOCK_ENV_LOCK.lock().await;
 
         // Spin up an in-process mock Binance REST server serving time, account, restrictions, ticker, klines, and myTrades.
@@ -3960,7 +6107,7 @@ mod tests {
         let bad_live = post_save_binance(
             State(shared.clone()),
             Json(SaveBinanceReq {
-                venue: "live".to_string(),
+                venue: Some("live".to_string()),
                 api_key: "liveTestKey123456".to_string(),
                 api_secret: "liveTestSecret123456".to_string(),
             }),
@@ -3972,7 +6119,7 @@ mod tests {
         let ok_test = post_save_binance(
             State(shared.clone()),
             Json(SaveBinanceReq {
-                venue: "testnet".to_string(),
+                venue: Some("testnet".to_string()),
                 api_key: "testnetKeyAbcd9876".to_string(),
                 api_secret: "testnetSecretAbcd9876".to_string(),
             }),
@@ -4058,9 +6205,9 @@ mod tests {
         // 6. Disconnect Testnet key -> clears vault key, forces paused=true, resets balances to $0.00.
         let disc = post_disconnect_binance(
             State(shared.clone()),
-            Json(VenueOnlyReq {
-                venue: "testnet".to_string(),
-            }),
+            Some(Json(DisconnectBinanceReq {
+                venue: Some("testnet".to_string()),
+            })),
         )
         .await;
         assert_eq!(disc.status(), StatusCode::OK);
@@ -4068,6 +6215,1009 @@ mod tests {
         assert_eq!(boot_disc["apiKeyConnected"], false);
         assert_eq!(boot_disc["engine"]["paused"], true);
         assert_eq!(boot_disc["portfolio"]["equityMicro"], 0);
+
+        std::env::remove_var("SBTA_BINANCE_TESTNET_BASE");
+        std::env::remove_var("SBTA_BINANCE_MAINNET_BASE");
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn unified_auto_detect_key_isolates_live_vs_paper_eras_and_dedups_connection_notification() {
+        use axum::http::HeaderMap;
+        let _env_guard = MOCK_ENV_LOCK.lock().await;
+
+        // Share the same env-var lock via sequential inline mock setup on distinct loopback servers.
+        let make_klines = || {
+            let now = (now_unix_ms().max(1) as u64) - 60_000;
+            let mut rows = Vec::with_capacity(28);
+            for i in 0..28_u64 {
+                let close_t = now - (28 - i) * 900_000;
+                let open_t = close_t - 899_999;
+                let p = 90_000.0 * (1.0 + (i as f64) * 0.0004);
+                rows.push(json!([
+                    open_t,
+                    format!("{p:.2}"),
+                    format!("{:.2}", p * 1.001),
+                    format!("{:.2}", p * 0.999),
+                    format!("{p:.2}"),
+                    "95.0",
+                    close_t
+                ]));
+            }
+            Value::Array(rows)
+        };
+
+        // Mock Official Live server: accepts ONLY `liveOnlyKey7777` (with withdrawals disabled), rejects others with `-2015`.
+        let live_app = Router::new()
+            .route(
+                "/api/v3/time",
+                get(|| async { Json(json!({ "serverTime": now_unix_ms() })) }),
+            )
+            .route(
+                "/api/v3/account",
+                get(|headers: HeaderMap| async move {
+                    let k = headers
+                        .get("X-MBX-APIKEY")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    if k == "liveOnlyKey7777" {
+                        (
+                            StatusCode::OK,
+                            Json(json!({
+                                "accountType": "SPOT",
+                                "canTrade": true,
+                                "canWithdraw": true,
+                                "permissions": ["SPOT"],
+                                "balances": [
+                                    { "asset": "USDT", "free": "12000.00", "locked": "0.00" }
+                                ]
+                            })),
+                        )
+                    } else {
+                        (
+                            StatusCode::UNAUTHORIZED,
+                            Json(json!({ "code": -2015, "msg": "Invalid API-key, IP, or permissions for action." })),
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/sapi/v1/account/apiRestrictions",
+                get(|| async {
+                    Json(json!({
+                        "ipRestrict": true,
+                        "enableReading": true,
+                        "enableSpotAndMarginTrading": true,
+                        "enableWithdrawals": false,
+                        "enableMargin": false,
+                        "enableFutures": false
+                    }))
+                }),
+            )
+            .route(
+                "/api/v3/ticker/24hr",
+                get(|AxumQuery(params): AxumQuery<BTreeMap<String, String>>| async move {
+                    let sym = params.get("symbol").cloned().unwrap_or_default();
+                    Json(json!({ "symbol": sym, "lastPrice": "90000.00", "priceChangePercent": "1.20" }))
+                }),
+            )
+            .route("/api/v3/klines", get(move || async move { Json(make_klines()) }))
+            .route("/api/v3/myTrades", get(|| async { Json(json!([])) }));
+
+        // Mock Spot Testnet server: accepts ONLY `testOnlyKey3333`, rejects others with `-2015`.
+        let test_app = Router::new()
+            .route(
+                "/api/v3/time",
+                get(|| async { Json(json!({ "serverTime": now_unix_ms() })) }),
+            )
+            .route(
+                "/api/v3/account",
+                get(|headers: HeaderMap| async move {
+                    let k = headers
+                        .get("X-MBX-APIKEY")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    if k == "testOnlyKey3333" {
+                        (
+                            StatusCode::OK,
+                            Json(json!({
+                                "accountType": "SPOT",
+                                "canTrade": true,
+                                "canWithdraw": false,
+                                "permissions": ["SPOT"],
+                                "balances": [
+                                    { "asset": "USDT", "free": "2500.00", "locked": "0.00" }
+                                ]
+                            })),
+                        )
+                    } else {
+                        (
+                            StatusCode::UNAUTHORIZED,
+                            Json(json!({ "code": -2015, "msg": "Invalid API-key, IP, or permissions for action." })),
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/api/v3/ticker/24hr",
+                get(|AxumQuery(params): AxumQuery<BTreeMap<String, String>>| async move {
+                    let sym = params.get("symbol").cloned().unwrap_or_default();
+                    Json(json!({ "symbol": sym, "lastPrice": "90000.00", "priceChangePercent": "1.20" }))
+                }),
+            )
+            .route("/api/v3/klines", get(move || async move { Json(make_klines()) }))
+            .route("/api/v3/myTrades", get(|| async { Json(json!([])) }));
+
+        let l_live = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind live");
+        let addr_live = l_live.local_addr().expect("live addr");
+        let srv_live = tokio::spawn(async move {
+            let _ = axum::serve(l_live, live_app).await;
+        });
+
+        let l_test = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind test");
+        let addr_test = l_test.local_addr().expect("test addr");
+        let srv_test = tokio::spawn(async move {
+            let _ = axum::serve(l_test, test_app).await;
+        });
+
+        std::env::set_var("SBTA_BINANCE_MAINNET_BASE", format!("http://{addr_live}"));
+        std::env::set_var("SBTA_BINANCE_TESTNET_BASE", format!("http://{addr_test}"));
+
+        let tmp = std::env::temp_dir().join(format!(
+            "sbta_unified_autodetect_test_{}_{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let (shared, _) = setup_shared_state(&make_test_cfg(tmp.clone(), false)).expect("setup");
+
+        // 1. Unified `{ api_key, api_secret }` with NO `venue` auto-detects Testnet (`era == "paper"`).
+        let r_test = post_save_binance(
+            State(shared.clone()),
+            Json(SaveBinanceReq {
+                venue: None,
+                api_key: "testOnlyKey3333".to_string(),
+                api_secret: "testOnlySecret3333".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(r_test.status(), StatusCode::OK);
+        let Json(s_paper) = get_bootstrap(State(shared.clone())).await;
+        assert_eq!(s_paper["venue"], "testnet");
+        assert_eq!(s_paper["era"], "paper");
+        assert_eq!(s_paper["ipMonitoringRequired"], false);
+        assert_eq!(s_paper["zakat"]["venue_badge"], "Practice Preview");
+        assert_eq!(s_paper["portfolio"]["cashUsd"], 2500.0);
+
+        // 2. Unified `{ api_key, api_secret }` with NO `venue` auto-detects Live (`era == "live"`, paused=true!).
+        let r_live = post_save_binance(
+            State(shared.clone()),
+            Json(SaveBinanceReq {
+                venue: None,
+                api_key: "liveOnlyKey7777".to_string(),
+                api_secret: "liveOnlySecret7777".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(r_live.status(), StatusCode::OK);
+        let Json(s_live) = get_bootstrap(State(shared.clone())).await;
+        assert_eq!(s_live["venue"], "live");
+        assert_eq!(s_live["era"], "live");
+        assert_eq!(s_live["engine"]["paused"], true, "Live must NEVER auto-activate");
+        assert_eq!(s_live["ipMonitoringRequired"], true);
+        assert_eq!(s_live["portfolio"]["cashUsd"], 12000.0, "strict live vs paper era isolation");
+
+        // `dedup_key = "binance_connection"` updated in-place (occurrences == 2, single row!).
+        let notifs = s_live["notifications"].as_array().expect("notifications");
+        let conn_rows: Vec<&Value> = notifs
+            .iter()
+            .filter(|n| n["dedup_key"] == "binance_connection")
+            .collect();
+        assert_eq!(conn_rows.len(), 1);
+        assert_eq!(conn_rows[0]["occurrences"], 2);
+        assert_eq!(conn_rows[0]["resolved"], true);
+
+        // 3. Unified disconnect with empty body disconnects cleanly and pauses.
+        let r_disc = post_disconnect_binance(State(shared.clone()), None).await;
+        assert_eq!(r_disc.status(), StatusCode::OK);
+        let Json(s_disc) = get_bootstrap(State(shared.clone())).await;
+        assert_eq!(s_disc["apiKeyConnected"], false);
+        assert_eq!(s_disc["portfolio"]["equityMicro"], 0);
+
+        std::env::remove_var("SBTA_BINANCE_MAINNET_BASE");
+        std::env::remove_var("SBTA_BINANCE_TESTNET_BASE");
+        srv_live.abort();
+        srv_test.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn prefs_hijri_recalibrate_live_activity_and_notifications_full_lifecycle() {
+        let tmp = std::env::temp_dir().join(format!(
+            "sbta_full_lifecycle_test_{}_{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let (shared, tick_ms) = setup_shared_state(&make_test_cfg(tmp.clone(), true)).expect("setup dummy qa");
+        spawn_background_loops(&shared, tick_ms);
+
+        // 1. Immediately after boot, `calibration_status` starts non-blocking startup calibration
+        // and `aras_calibration` + `balance_flow:flw_pending_250` exist in Notification Center!
+        let Json(initial_state) = get_bootstrap(State(shared.clone())).await;
+        assert!(initial_state["server_time_utc"].as_str().unwrap_or("").ends_with('Z'));
+        assert!(initial_state["hijri_calendar"]["year"].as_i64().unwrap_or(0) >= 1447);
+        assert!(!initial_state["hijri_calendar"]["formatted"].as_str().unwrap_or("").is_empty());
+
+        // Wait for non-blocking startup calibration to reach `stage == "ready"`.
+        for _ in 0..30 {
+            let st_now = get_bootstrap(State(shared.clone())).await.0;
+            if st_now["calibration_status"]["stage"] == "ready" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let Json(ready_state) = get_bootstrap(State(shared.clone())).await;
+        assert_eq!(ready_state["calibration_status"]["stage"], "ready");
+        assert_eq!(ready_state["calibration_status"]["active"], false);
+        assert_eq!(ready_state["calibration_status"]["progress_pct"], 100);
+        assert_eq!(
+            ready_state["live_activity"]["watching"].as_array().map(Vec::len),
+            Some(9)
+        );
+        // System-wide scanning/calibrated state must NEVER force `focus_symbol = "BTC"` when not single-coin!
+        let act_kind = ready_state["live_activity"]["activity_kind"].as_str().unwrap_or("");
+        assert!(!act_kind.is_empty());
+
+        // 2. Save user_name, card_order permutation, and collapsed_groups via `POST /api/prefs`.
+        let custom_order = vec![
+            "activity", "portfolio", "coins", "holdings", "learning", "trades", "zakat", "statements",
+        ];
+        let prefs_resp = post_prefs(
+            State(shared.clone()),
+            Json(json!({
+                "user_name": "  Tariq  ",
+                "card_order": custom_order,
+                "collapsed_groups": { "activity.older": true, "coins.overflow": true }
+            })),
+        )
+        .await;
+        assert_eq!(prefs_resp.status(), StatusCode::OK);
+
+        // Invalid card_order permutation must fail validation cleanly with HTTP 400.
+        let bad_prefs = post_prefs(
+            State(shared.clone()),
+            Json(json!({ "card_order": ["portfolio", "bogus_card"] })),
+        )
+        .await;
+        assert_eq!(bad_prefs.status(), StatusCode::BAD_REQUEST);
+
+        // 3. Trigger manual recalibration (`POST /api/aras/recalibrate`) -> preserves learned state & dedups `aras_calibration`.
+        // Pause first so the simulated market feed cannot legitimately learn during the measurement window.
+        let pause_resp = post_engine_toggle(
+            State(shared.clone()),
+            Json(EngineToggleReq {
+                paused: true,
+                confirm_live: None,
+            }),
+        )
+        .await;
+        assert_eq!(pause_resp.status(), StatusCode::OK);
+        let hash_before = shared.inner.lock().expect("lock").aras.param_hash();
+        let recal_resp = post_aras_recalibrate(
+            State(shared.clone()),
+            Some(Json(ArasRecalibrateReq {
+                trigger: Some("manual".to_string()),
+            })),
+        )
+        .await;
+        assert_eq!(recal_resp.status(), StatusCode::OK);
+        for _ in 0..30 {
+            let st_now = get_bootstrap(State(shared.clone())).await.0;
+            if st_now["calibration_status"]["stage"] == "ready"
+                && st_now["calibration_status"]["trigger"] == "manual"
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let hash_after = shared.inner.lock().expect("lock").aras.param_hash();
+        assert_eq!(hash_before, hash_after, "recalibrate must never wipe learned weights");
+
+        // 4. Resolve quarantined balance flow `flw_pending_250` -> linked notification auto-resolves!
+        let flow_resp = post_resolve_flow(
+            State(shared.clone()),
+            Json(ResolveFlowReq {
+                flow_id: "flw_pending_250".to_string(),
+                classification: "personal_transfer".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(flow_resp.status(), StatusCode::OK);
+
+        let Json(notifs_res) = get_notifications(State(shared.clone())).await;
+        let items = notifs_res["notifications"].as_array().expect("notifs array");
+        let cal_notif = items
+            .iter()
+            .find(|n| n["dedup_key"] == "aras_calibration")
+            .expect("aras_calibration present");
+        assert!(cal_notif["occurrences"].as_i64().unwrap_or(0) >= 2);
+        assert_eq!(cal_notif["resolved"], true);
+
+        let flow_notif = items
+            .iter()
+            .find(|n| n["dedup_key"] == "balance_flow:flw_pending_250")
+            .expect("flow notif present");
+        assert_eq!(flow_notif["resolved"], true);
+        assert_eq!(flow_notif["read"], true);
+
+        // 5. Notification Center user actions: mark_all_read -> unread == 0; dismiss -> count - 1; clear_all -> 0.
+        let r_read_all = post_notifications_action(
+            State(shared.clone()),
+            Json(NotificationActionReq {
+                action: "mark_all_read".to_string(),
+                id: None,
+                dedup_key: None,
+            }),
+        )
+        .await;
+        assert_eq!(r_read_all.status(), StatusCode::OK);
+        assert_eq!(
+            get_notifications(State(shared.clone())).await.0["unread_notifications_count"],
+            0
+        );
+
+        let r_dismiss = post_notifications_action(
+            State(shared.clone()),
+            Json(NotificationActionReq {
+                action: "dismiss".to_string(),
+                id: None,
+                dedup_key: Some("aras_calibration".to_string()),
+            }),
+        )
+        .await;
+        assert_eq!(r_dismiss.status(), StatusCode::OK);
+
+        let r_clear = post_notifications_action(
+            State(shared.clone()),
+            Json(NotificationActionReq {
+                action: "clear_all".to_string(),
+                id: None,
+                dedup_key: None,
+            }),
+        )
+        .await;
+        assert_eq!(r_clear.status(), StatusCode::OK);
+        assert_eq!(
+            get_notifications(State(shared.clone())).await.0["notifications"]
+                .as_array()
+                .map(Vec::len),
+            Some(0)
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn ten_minute_decision_engine_90d_history_live_microstructure_and_fast_floor_stop_work() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let _env_guard = MOCK_ENV_LOCK.lock().await;
+
+        let orders_posted = Arc::new(AtomicUsize::new(0));
+        let orders_counter = Arc::clone(&orders_posted);
+        let btc_crash = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let btc_crash_ticker = Arc::clone(&btc_crash);
+        let btc_crash_book = Arc::clone(&btc_crash);
+
+        let mock_app = Router::new()
+            .route(
+                "/api/v3/time",
+                get(|| async { Json(json!({ "serverTime": now_unix_ms() })) }),
+            )
+            .route(
+                "/api/v3/exchangeInfo",
+                get(|AxumQuery(params): AxumQuery<BTreeMap<String, String>>| async move {
+                    let sym = params.get("symbol").cloned().unwrap_or_else(|| "BTCUSDT".to_string());
+                    let base = sym.strip_suffix("USDT").unwrap_or("BTC");
+                    Json(json!({
+                        "symbols": [{
+                            "symbol": sym,
+                            "status": "TRADING",
+                            "baseAsset": base,
+                            "quoteAsset": "USDT",
+                            "baseAssetPrecision": 8,
+                            "quotePrecision": 8,
+                            "orderTypes": ["LIMIT", "MARKET"],
+                            "filters": [
+                                { "filterType": "LOT_SIZE", "minQty": "0.00010000", "maxQty": "9000.00000000", "stepSize": "0.00010000" },
+                                { "filterType": "NOTIONAL", "minNotional": "10.00000000" }
+                            ]
+                        }]
+                    }))
+                }),
+            )
+            .route(
+                "/api/v3/account",
+                get(|| async {
+                    Json(json!({
+                        "accountType": "SPOT",
+                        "canTrade": true,
+                        "canWithdraw": false,
+                        "commissionRates": { "maker": "0.001", "taker": "0.001" },
+                        "permissions": ["SPOT"],
+                        "balances": [
+                            { "asset": "USDT", "free": "6000.00", "locked": "0.0" },
+                            { "asset": "BTC", "free": "0.05", "locked": "0.0" }
+                        ]
+                    }))
+                }),
+            )
+            .route(
+                "/api/v3/ticker/24hr",
+                get(move |AxumQuery(params): AxumQuery<BTreeMap<String, String>>| {
+                    let crashed = btc_crash_ticker.load(Ordering::SeqCst);
+                    async move {
+                        let sym = params.get("symbol").cloned().unwrap_or_default();
+                        let (px, chg) = if sym == "BTCUSDT" {
+                            if crashed {
+                                ("70000.00", "-12.50")
+                            } else {
+                                ("80000.00", "2.40")
+                            }
+                        } else if sym == "PAXGUSDT" {
+                            ("2650.00", "1.10")
+                        } else {
+                            ("28.00", "1.45")
+                        };
+                        Json(json!({
+                            "symbol": sym,
+                            "lastPrice": px,
+                            "priceChangePercent": chg
+                        }))
+                    }
+                }),
+            )
+            .route(
+                "/api/v3/ticker/bookTicker",
+                get(move |AxumQuery(params): AxumQuery<BTreeMap<String, String>>| {
+                    let crashed = btc_crash_book.load(Ordering::SeqCst);
+                    async move {
+                        let sym = params.get("symbol").cloned().unwrap_or_default();
+                        let (bid, ask) = if sym == "BTCUSDT" {
+                            if crashed {
+                                ("69995.00", "70005.00")
+                            } else {
+                                ("79996.00", "80004.00")
+                            }
+                        } else {
+                            ("27.99", "28.01")
+                        };
+                        Json(json!({
+                            "symbol": sym,
+                            "bidPrice": bid,
+                            "bidQty": "2.5",
+                            "askPrice": ask,
+                            "askQty": "2.2"
+                        }))
+                    }
+                }),
+            )
+            .route(
+                "/api/v3/klines",
+                get(|AxumQuery(params): AxumQuery<BTreeMap<String, String>>| async move {
+                    let sym = params.get("symbol").cloned().unwrap_or_default();
+                    let interval = params
+                        .get("interval")
+                        .cloned()
+                        .unwrap_or_else(|| "15m".to_string());
+                    let limit: u64 = params
+                        .get("limit")
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(60)
+                        .min(300);
+                    let step_ms: u64 = match interval.as_str() {
+                        "1d" => 86_400_000,
+                        "4h" => 14_400_000,
+                        "5m" => 300_000,
+                        _ => 900_000,
+                    };
+                    let base_px = if sym == "BTCUSDT" {
+                        80_000.0
+                    } else if sym == "PAXGUSDT" {
+                        2_650.0
+                    } else {
+                        28.0
+                    };
+                    let now = (now_unix_ms().max(1) as u64) - 60_000;
+                    let mut rows = Vec::with_capacity(limit as usize);
+                    for i in 0..limit {
+                        let close_t = now - (limit - i) * step_ms;
+                        let open_t = close_t.saturating_sub(step_ms - 1);
+                        let p = base_px * (0.94 + (i as f64 / limit.max(1) as f64) * 0.06);
+                        let vol = 150.0 + (i % 11) as f64 * 12.0;
+                        let quote_vol = vol * p;
+                        let tb_base = vol * 0.58;
+                        let tb_quote = quote_vol * 0.58;
+                        let trades = 320_u64 + (i % 17) * 25;
+                        rows.push(json!([
+                            open_t,
+                            format!("{p:.4}"),
+                            format!("{:.4}", p * 1.004),
+                            format!("{:.4}", p * 0.996),
+                            format!("{p:.4}"),
+                            format!("{vol:.4}"),
+                            close_t,
+                            format!("{quote_vol:.4}"),
+                            trades,
+                            format!("{tb_base:.4}"),
+                            format!("{tb_quote:.4}"),
+                            "0"
+                        ]));
+                    }
+                    Json(Value::Array(rows))
+                }),
+            )
+            .route("/api/v3/myTrades", get(|| async { Json(json!([])) }))
+            .route(
+                "/api/v3/order",
+                post(move |AxumQuery(params): AxumQuery<BTreeMap<String, String>>| {
+                    let cnt = Arc::clone(&orders_counter);
+                    async move {
+                        cnt.fetch_add(1, Ordering::SeqCst);
+                        let sym = params.get("symbol").cloned().unwrap_or_else(|| "BTCUSDT".to_string());
+                        let _side = params.get("side").cloned().unwrap_or_else(|| "SELL".to_string());
+                        let cid = params
+                            .get("newClientOrderId")
+                            .cloned()
+                            .unwrap_or_else(|| "cid_1".to_string());
+                        Json(json!({
+                            "symbol": sym,
+                            "orderId": 987654,
+                            "clientOrderId": cid,
+                            "status": "FILLED",
+                            "executedQty": "0.05000000",
+                            "cummulativeQuoteQty": "3500.00000000",
+                            "fills": [
+                                { "price": "70000.00", "qty": "0.05000000", "commission": "3.50", "commissionAsset": "USDT" }
+                            ]
+                        }))
+                        .into_response()
+                    }
+                }),
+            );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock");
+        let mock_addr = listener.local_addr().expect("addr");
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, mock_app).await;
+        });
+
+        let mock_base = format!("http://{mock_addr}");
+        std::env::set_var("SBTA_BINANCE_TESTNET_BASE", &mock_base);
+        std::env::set_var("SBTA_BINANCE_MAINNET_BASE", &mock_base);
+
+        let tmp = std::env::temp_dir().join(format!(
+            "sbta_10m_situational_test_{}_{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let (shared, _) = setup_shared_state(&make_test_cfg(tmp.clone(), false)).expect("setup");
+
+        // 1. Save Testnet key -> runs initial calibration, caches 90d `1d` + 180 `4h` history in SQLite,
+        // wires `on_live_microstructure_detail` across all 9 Halal coins, and persists `decision_cycle`.
+        let save_res = post_save_binance(
+            State(shared.clone()),
+            Json(SaveBinanceReq {
+                venue: Some("testnet".to_string()),
+                api_key: "testnetSituationalKey1234".to_string(),
+                api_secret: "testnetSituationalSec1234".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(save_res.status(), StatusCode::OK);
+
+        // Run one 20s poll while still PAUSED -> updates live_micro across all 9 coins, ZERO orders sent!
+        poll_live_market_and_evaluate(&shared).await;
+        assert_eq!(orders_posted.load(Ordering::SeqCst), 0);
+
+        {
+            let st = shared.inner.lock().expect("lock");
+            assert_eq!(st.aras.bars_1d.len(), 9, "all 9 coins must have 90d 1d history");
+            assert_eq!(st.aras.bars_4h.len(), 9, "all 9 coins must have 30d 4h history");
+            assert_eq!(st.aras.bars_5m.len(), 9, "all 9 coins must have 5m history");
+            assert!(
+                st.aras.live_micro_detail.len() >= 9,
+                "on_live_microstructure_detail must populate all 9 Halal coins"
+            );
+            let btc_1d = st
+                .store
+                .load_historical_bars("BTC", "1d")
+                .expect("load 1d")
+                .expect("cached in sqlite");
+            assert_eq!(btc_1d.1.len(), 90);
+            let persisted_cycle = st
+                .store
+                .latest_decision_cycle("paper")
+                .expect("query cycle")
+                .expect("persisted decision cycle");
+            assert!(persisted_cycle.cycle_id >= 1);
+        }
+
+        let Json(snap) = get_bootstrap(State(shared.clone())).await;
+        let dc = &snap["decision_cycle"];
+        assert_eq!(dc["decision_interval_secs"], 600);
+        let countdown = dc["next_decision_in_secs"].as_u64().unwrap_or(999);
+        assert!(countdown <= 600 && countdown > 0);
+        let coin_decs = dc["coin_decisions"].as_array().expect("9 coin_decisions");
+        assert_eq!(coin_decs.len(), 9);
+        for cd in coin_decs {
+            let verdict = cd["decision"].as_str().unwrap_or("");
+            assert!(
+                matches!(verdict, "HOLD" | "BUY" | "SELL"),
+                "verdict must be HOLD/BUY/SELL, got {verdict}"
+            );
+            assert!(!cd["old_history_note"].as_str().unwrap_or("").is_empty());
+            assert!(!cd["market_flow_note"].as_str().unwrap_or("").is_empty());
+            assert!(!cd["reason"].as_str().unwrap_or("").is_empty());
+            // Ensure zero forbidden tokens / em-dashes in user-facing summaries & reasons.
+            for txt in [
+                cd["reason"].as_str().unwrap_or(""),
+                cd["old_history_note"].as_str().unwrap_or(""),
+                cd["market_flow_note"].as_str().unwrap_or(""),
+                dc["old_history_summary"].as_str().unwrap_or(""),
+                dc["full_market_summary"].as_str().unwrap_or(""),
+                dc["current_situation_summary"].as_str().unwrap_or(""),
+            ] {
+                assert!(!txt.contains('\u{2014}'), "em-dash forbidden in: {txt}");
+                assert!(!txt.contains("bps"), "bps forbidden in: {txt}");
+                assert!(!txt.contains("SQLite"), "SQLite forbidden in: {txt}");
+                assert!(!txt.contains("OU-Kalman"), "OU-Kalman forbidden in: {txt}");
+            }
+        }
+
+        // 2. Crash BTC below protective floor while STILL PAUSED -> fail-closed: ZERO orders!
+        btc_crash.store(true, Ordering::SeqCst);
+        poll_live_market_and_evaluate(&shared).await;
+        assert_eq!(
+            orders_posted.load(Ordering::SeqCst),
+            0,
+            "must never place orders while paused even on floor breach"
+        );
+
+        // The held BTC floor is anchored (ratchets up only) and must NOT follow the crashed mark down.
+        let anchored_floor = {
+            let st = shared.inner.lock().expect("lock");
+            let f = st.held_floors.get("BTC").copied().unwrap_or(0.0);
+            let px = st
+                .quotes
+                .get("BTC")
+                .map(|q| (q.price_micro as f64) / 1_000_000.0)
+                .unwrap_or(0.0);
+            assert!((px - 70_000.0).abs() < 1.0, "crashed mark applied, got {px}");
+            f
+        };
+        assert!(
+            anchored_floor > 70_000.0,
+            "anchored floor {anchored_floor} must stay above crashed $70k mark"
+        );
+
+        // 3. Unpause on Testnet -> next fast 20s poll executes ONE immediate protective Spot SELL
+        // without waiting for the 10-minute cycle (no BUY: cycle just ran at activation and is not due).
+        let unpause_res = post_engine_toggle(
+            State(shared.clone()),
+            Json(EngineToggleReq {
+                paused: false,
+                confirm_live: None,
+            }),
+        )
+        .await;
+        assert_eq!(unpause_res.status(), StatusCode::OK);
+        poll_live_market_and_evaluate(&shared).await;
+        // The activation handler also spawns a background poll; whichever poll wins the gate sells.
+        for _ in 0..60 {
+            if orders_posted.load(Ordering::SeqCst) >= 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(
+            orders_posted.load(Ordering::SeqCst),
+            1,
+            "exactly one protective floor SELL expected"
+        );
+        {
+            let st = shared.inner.lock().expect("lock");
+            let fills = st.store.list_fills("paper", 10).expect("fills");
+            assert!(fills.iter().any(|f| f.side == "SELL" && f.symbol == "BTCUSDT"));
+        }
+
+        std::env::remove_var("SBTA_BINANCE_TESTNET_BASE");
+        std::env::remove_var("SBTA_BINANCE_MAINNET_BASE");
+        srv.abort();
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn ambiguous_order_halt_persists_blocks_duplicate_retries_and_auto_resolves_on_sync() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        let _env_guard = MOCK_ENV_LOCK.lock().await;
+
+        let post_order_calls = Arc::new(AtomicUsize::new(0));
+        let post_order_counter = Arc::clone(&post_order_calls);
+        let query_order_calls = Arc::new(AtomicUsize::new(0));
+        let query_order_counter = Arc::clone(&query_order_calls);
+        let btc_crash = Arc::new(AtomicBool::new(false));
+        let btc_crash_ticker = Arc::clone(&btc_crash);
+
+        let mock_app = Router::new()
+            .route(
+                "/api/v3/time",
+                get(|| async { Json(json!({ "serverTime": now_unix_ms() })) }),
+            )
+            .route(
+                "/api/v3/exchangeInfo",
+                get(|AxumQuery(params): AxumQuery<BTreeMap<String, String>>| async move {
+                    let sym = params
+                        .get("symbol")
+                        .cloned()
+                        .unwrap_or_else(|| "BTCUSDT".to_string());
+                    let base = sym.strip_suffix("USDT").unwrap_or("BTC");
+                    Json(json!({
+                        "symbols": [{
+                            "symbol": sym,
+                            "status": "TRADING",
+                            "baseAsset": base,
+                            "quoteAsset": "USDT",
+                            "baseAssetPrecision": 8,
+                            "quotePrecision": 8,
+                            "orderTypes": ["LIMIT", "MARKET"],
+                            "filters": [
+                                { "filterType": "LOT_SIZE", "minQty": "0.00010000", "maxQty": "9000.00000000", "stepSize": "0.00010000" },
+                                { "filterType": "NOTIONAL", "minNotional": "10.00000000" }
+                            ]
+                        }]
+                    }))
+                }),
+            )
+            .route(
+                "/api/v3/account",
+                get(|| async {
+                    Json(json!({
+                        "accountType": "SPOT",
+                        "canTrade": true,
+                        "canWithdraw": false,
+                        "commissionRates": { "maker": "0.001", "taker": "0.001" },
+                        "permissions": ["SPOT"],
+                        "balances": [
+                            { "asset": "USDT", "free": "2000.00", "locked": "0.0" },
+                            { "asset": "BTC", "free": "0.05", "locked": "0.0" }
+                        ]
+                    }))
+                }),
+            )
+            .route(
+                "/api/v3/ticker/24hr",
+                get(move |AxumQuery(params): AxumQuery<BTreeMap<String, String>>| {
+                    let crashed = btc_crash_ticker.load(Ordering::SeqCst);
+                    async move {
+                        let sym = params.get("symbol").cloned().unwrap_or_default();
+                        let px = if sym == "BTCUSDT" {
+                            if crashed {
+                                "70000.00"
+                            } else {
+                                "80000.00"
+                            }
+                        } else {
+                            "28.00"
+                        };
+                        Json(json!({
+                            "symbol": sym,
+                            "lastPrice": px,
+                            "priceChangePercent": "1.20"
+                        }))
+                    }
+                }),
+            )
+            .route(
+                "/api/v3/klines",
+                get(|AxumQuery(params): AxumQuery<BTreeMap<String, String>>| async move {
+                    let sym = params.get("symbol").cloned().unwrap_or_default();
+                    let base_px = if sym == "BTCUSDT" { 80_000.0 } else { 28.0 };
+                    let now = (now_unix_ms().max(1) as u64) - 60_000;
+                    let mut rows = Vec::with_capacity(40);
+                    for i in 0..40_u64 {
+                        let close_t = now - (40 - i) * 900_000;
+                        let open_t = close_t - 899_999;
+                        let p = base_px * (0.98 + (i as f64 / 40.0) * 0.02);
+                        rows.push(json!([
+                            open_t,
+                            format!("{p:.4}"),
+                            format!("{:.4}", p * 1.003),
+                            format!("{:.4}", p * 0.997),
+                            format!("{p:.4}"),
+                            "120.0",
+                            close_t,
+                            "9600000.0",
+                            240,
+                            "70.0",
+                            "5600000.0",
+                            "0"
+                        ]));
+                    }
+                    Json(Value::Array(rows))
+                }),
+            )
+            .route("/api/v3/myTrades", get(|| async { Json(json!([])) }))
+            .route(
+                "/api/v3/order",
+                post(move || {
+                    let cnt = Arc::clone(&post_order_counter);
+                    async move {
+                        cnt.fetch_add(1, Ordering::SeqCst);
+                        // Ambiguous 504 Gateway Timeout on POST /api/v3/order!
+                        (
+                            StatusCode::GATEWAY_TIMEOUT,
+                            Json(json!({ "code": -1007, "msg": "Timeout waiting for response from backend server. Send status unknown." })),
+                        )
+                    }
+                })
+                .get(move || {
+                    let qcnt = Arc::clone(&query_order_counter);
+                    async move {
+                        qcnt.fetch_add(1, Ordering::SeqCst);
+                        // Ambiguous 504 on `origClientOrderId` lookup -> adapter returns `HaltedUnknownState`!
+                        (
+                            StatusCode::GATEWAY_TIMEOUT,
+                            Json(json!({ "code": -1007, "msg": "Timeout querying order status." })),
+                        )
+                    }
+                }),
+            );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock");
+        let mock_addr = listener.local_addr().expect("addr");
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, mock_app).await;
+        });
+
+        let mock_base = format!("http://{mock_addr}");
+        std::env::set_var("SBTA_BINANCE_TESTNET_BASE", &mock_base);
+        std::env::set_var("SBTA_BINANCE_MAINNET_BASE", &mock_base);
+
+        let tmp = std::env::temp_dir().join(format!(
+            "sbta_ambiguous_halt_test_{}_{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let (shared, _) = setup_shared_state(&make_test_cfg(tmp.clone(), false)).expect("setup");
+
+        // 1. Connect Testnet key -> anchors BTC protective floor around ~$78.9k on $80k mark.
+        let save_res = post_save_binance(
+            State(shared.clone()),
+            Json(SaveBinanceReq {
+                venue: Some("testnet".to_string()),
+                api_key: "testnetAmbiguousKey12345".to_string(),
+                api_secret: "testnetAmbiguousSec12345".to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(save_res.status(), StatusCode::OK);
+        poll_live_market_and_evaluate(&shared).await;
+
+        // Verify conservative wallet-vs-accounting equity cap basis (`min(wallet, accounting)`).
+        {
+            let mut st = shared.inner.lock().expect("lock");
+            // Wallet equity = $2,000 cash + 0.05 * $80,000 ($4,000) = $6,000.
+            // Inflate accounting net_capital_micro artificially to $20,000 (simulating an unclassified $14k outflow).
+            st.net_capital_micro = 20_000_000_000;
+            st.trading_profit_micro = 0;
+            let (wallet_eq, conservative_eq) = wallet_and_conservative_equity_micro(&st);
+            assert_eq!(wallet_eq, 6_000_000_000);
+            assert_eq!(
+                conservative_eq, 6_000_000_000,
+                "cap basis must clamp down to real wallet equity when accounting equity is higher"
+            );
+        }
+
+        // 2. Unpause on Testnet, then crash BTC below protective floor while `/api/v3/order` returns ambiguous 504.
+        let unpause_res = post_engine_toggle(
+            State(shared.clone()),
+            Json(EngineToggleReq {
+                paused: false,
+                confirm_live: None,
+            }),
+        )
+        .await;
+        assert_eq!(unpause_res.status(), StatusCode::OK);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        btc_crash.store(true, Ordering::SeqCst);
+        poll_live_market_and_evaluate(&shared).await;
+
+        assert_eq!(
+            post_order_calls.load(Ordering::SeqCst),
+            1,
+            "first floor breach attempts exactly 1 POST /api/v3/order"
+        );
+        assert_eq!(
+            query_order_calls.load(Ordering::SeqCst),
+            1,
+            "adapter checked origClientOrderId once before halting"
+        );
+
+        // Verify per-symbol halt persisted in AppInner, SQLite, and critical Notification Center row!
+        {
+            let st = shared.inner.lock().expect("lock");
+            assert!(
+                st.halted_order_symbols.contains_key("BTC"),
+                "BTC must be halted after HaltedUnknownState"
+            );
+            let persisted = st
+                .store
+                .get_kv("halted_orders:paper")
+                .expect("kv")
+                .expect("persisted halted_orders:paper");
+            assert!(persisted.get("BTC").is_some());
+            let notifs = st.store.list_notifications(false, 50).expect("notifs");
+            let crit = notifs
+                .iter()
+                .find(|n| n.dedup_key == "order_unknown_state:btc")
+                .expect("critical order_unknown_state:btc notification");
+            assert_eq!(crit.severity, "critical");
+            assert!(!crit.is_resolved);
+        }
+
+        // 3. Subsequent 20s market polls (and even a full daemon restart on the same SQLite dir!)
+        // MUST NOT submit a second duplicate SELL order for BTC!
+        poll_live_market_and_evaluate(&shared).await;
+        poll_live_market_and_evaluate(&shared).await;
+        assert_eq!(
+            post_order_calls.load(Ordering::SeqCst),
+            1,
+            "zero duplicate orders allowed on subsequent 20s polls while BTC is halted"
+        );
+
+        let (restarted_shared, _) =
+            setup_shared_state(&make_test_cfg(tmp.clone(), false)).expect("restart setup");
+        assert!(
+            restarted_shared
+                .inner
+                .lock()
+                .expect("lock")
+                .halted_order_symbols
+                .contains_key("BTC"),
+            "per-symbol order halt must survive daemon restart from SQLite"
+        );
+        poll_live_market_and_evaluate(&restarted_shared).await;
+        assert_eq!(
+            post_order_calls.load(Ordering::SeqCst),
+            1,
+            "zero duplicate orders allowed after restart before account sync"
+        );
+
+        // 4. Clean account + trade reconciliation (`run_calibration_and_sync`) clears the per-symbol halt
+        // and auto-resolves `order_unknown_state:btc` in SQLite Notification Center!
+        run_calibration_and_sync(&shared, VenueMode::Testnet, None)
+            .await
+            .expect("clean sync");
+        {
+            let st = shared.inner.lock().expect("lock");
+            assert!(
+                st.halted_order_symbols.is_empty(),
+                "clean account+trade sync must clear halted_order_symbols"
+            );
+            let notifs = st.store.list_notifications(false, 50).expect("notifs");
+            let resolved_notif = notifs
+                .iter()
+                .find(|n| n.dedup_key == "order_unknown_state:btc")
+                .expect("notification present");
+            assert!(resolved_notif.is_resolved);
+            assert_eq!(resolved_notif.severity, "success");
+        }
 
         std::env::remove_var("SBTA_BINANCE_TESTNET_BASE");
         std::env::remove_var("SBTA_BINANCE_MAINNET_BASE");

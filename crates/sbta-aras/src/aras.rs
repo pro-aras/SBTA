@@ -4,7 +4,14 @@
 
 use crate::attention::{Attention, SalienceInput};
 use crate::beliefs::{BeliefStore, SourceReliability};
-use crate::calibration::{CalibrationSummary, CalibrationTracker};
+use crate::calibration::{
+    CalibrationRuntimeStatus, CalibrationStage, CalibrationStageStep, CalibrationSummary,
+    CalibrationTracker, RecalibrationReport,
+};
+use crate::driver_copy::{
+    compose_live_activity_summary, compute_readiness_pct, journal_entry_to_activity_item,
+    sanitize_consumer_copy,
+};
 use crate::drives::{appraise, DriveInputs, DriveState};
 use crate::features::{compute_panel_features, FeatureFrame, FEATURE_VERSION, MIN_FEATURE_BARS};
 use crate::flow::{
@@ -18,7 +25,18 @@ use crate::persist::{load_atomic_slab, save_atomic_slab, LoadReport, PersistErro
 use crate::registry::{CoinScreenStatus, ScreenDecision, ScreenedCoinsRegistry};
 use crate::risk::{LiveCaps, RiskCoefficients, RiskEngine, RiskInputs};
 use crate::self_model::{SelfEditProposal, SelfModel};
-use crate::types::{clamp, price_to_micro, Bar, Fill, Identity, JournalEntry, Mode, TsMs};
+use crate::situational::{
+    build_full_market_check, build_historical_regime_profile, compute_calibrated_core_edge,
+    compute_situational_decision_cycle, evaluate_emergency_floor_protections, sanitize_valid_bars,
+    DecisionCycleReport, EmergencyFloorAlert, FullMarketCheck, HistoricalRegimeProfile,
+    LiveMicrostructureReading, SituationalCoinInput, DECISION_INTERVAL_SECS, MAX_BARS_1D,
+    MAX_BARS_4H, MAX_BARS_5M,
+};
+use crate::types::{
+    canonical_halal_symbol, clamp, halal_coin_name, price_to_micro, ActivityKind, Bar, Fill,
+    Identity, JournalEntry, LiveActivityItem, LiveActivitySnapshot, MarketWatchInput, Mode,
+    SymbolForecastSnapshot, TsMs, WatchedSymbolStatus, APPROVED_HALAL_SYMBOLS,
+};
 use crate::weights::WeightUpdate;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -268,6 +286,23 @@ pub struct Aras {
     pub consolidations: u64,
     pub born_ts: TsMs,
     pub updated_ts: TsMs,
+
+    #[serde(default)]
+    pub last_forecasts: BTreeMap<String, SymbolForecastSnapshot>,
+    #[serde(default)]
+    pub calibration_runtime: CalibrationRuntimeStatus,
+    #[serde(default)]
+    pub bars_1d: BTreeMap<String, Vec<Bar>>,
+    #[serde(default)]
+    pub bars_4h: BTreeMap<String, Vec<Bar>>,
+    #[serde(default)]
+    pub bars_5m: BTreeMap<String, Vec<Bar>>,
+    #[serde(default)]
+    pub live_micro_detail: BTreeMap<String, LiveMicrostructureReading>,
+    #[serde(default)]
+    pub next_decision_cycle_id: u64,
+    #[serde(default)]
+    pub last_decision_cycle: Option<DecisionCycleReport>,
 }
 
 struct PredCtx {
@@ -343,6 +378,22 @@ impl Aras {
         let risk_engine = RiskEngine::new(config.risk.clone());
         let caps = risk_engine.compute(&RiskInputs::default(), 0.0, born_ts);
 
+        let init_cal = CalibrationRuntimeStatus::from_stage(
+            1,
+            "startup",
+            CalibrationStage::Ready,
+            born_ts,
+            born_ts,
+            APPROVED_HALAL_SYMBOLS.len(),
+            0,
+            crate::features::FEATURE_DIM,
+            0,
+            0,
+            true,
+            (caps.reserve_target * 100.0).round() as u32,
+            (caps.per_coin_cap * 100.0).round() as u32,
+        );
+
         let mut aras = Self {
             identity: Identity {
                 aras_id: aras_id.to_string(),
@@ -386,6 +437,14 @@ impl Aras {
             consolidations: 0,
             born_ts,
             updated_ts: born_ts,
+            last_forecasts: BTreeMap::new(),
+            calibration_runtime: init_cal,
+            bars_1d: BTreeMap::new(),
+            bars_4h: BTreeMap::new(),
+            bars_5m: BTreeMap::new(),
+            live_micro_detail: BTreeMap::new(),
+            next_decision_cycle_id: 1,
+            last_decision_cycle: None,
         };
 
         aras.log_journal(
@@ -578,9 +637,65 @@ impl Aras {
 
     pub fn on_live_microstructure(&mut self, symbol: &str, taker_buy_ratio: f64, trade_burst_z: f64) {
         if taker_buy_ratio.is_finite() && trade_burst_z.is_finite() {
-            self.live_micro.insert(
-                symbol.to_string(),
-                (taker_buy_ratio.clamp(0.0, 1.0), trade_burst_z.clamp(-6.0, 6.0)),
+            let tbr = taker_buy_ratio.clamp(0.0, 1.0);
+            let tbz = trade_burst_z.clamp(-6.0, 6.0);
+            self.live_micro.insert(symbol.to_string(), (tbr, tbz));
+            if let Some(canon) = canonical_halal_symbol(symbol) {
+                let pair = format!("{canon}USDT");
+                self.live_micro.insert(pair.clone(), (tbr, tbz));
+                let prev = self.live_micro_detail.get(&pair).cloned().unwrap_or_default();
+                self.live_micro_detail.insert(
+                    pair,
+                    LiveMicrostructureReading {
+                        ts_ms: self.updated_ts.max(prev.ts_ms).max(1),
+                        taker_buy_ratio: tbr,
+                        taker_buy_pct: tbr * 100.0,
+                        order_flow_imbalance: (2.0 * tbr - 1.0).clamp(-1.0, 1.0),
+                        trade_burst_z: tbz,
+                        trade_count: prev.trade_count,
+                        spread_pct: prev.spread_pct,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Enriched live microstructure update recording taker-buy ratio, trade-intensity burst z-score,
+    /// trade count, and live bid/ask spread (`spread_pct = (ask - bid) / mid * 100.0`) across approved Halal pairs.
+    pub fn on_live_microstructure_detail(
+        &mut self,
+        symbol: &str,
+        taker_buy_ratio: f64,
+        trade_burst_z: f64,
+        trade_count: u64,
+        spread_pct: f64,
+        ts_ms: TsMs,
+    ) {
+        if !taker_buy_ratio.is_finite() || !trade_burst_z.is_finite() || ts_ms == 0 {
+            return;
+        }
+        let tbr = taker_buy_ratio.clamp(0.0, 1.0);
+        let tbz = trade_burst_z.clamp(-6.0, 6.0);
+        let sp = if spread_pct.is_finite() && spread_pct >= 0.0 {
+            Some(spread_pct.clamp(0.0, 5.0))
+        } else {
+            None
+        };
+        self.live_micro.insert(symbol.to_string(), (tbr, tbz));
+        if let Some(canon) = canonical_halal_symbol(symbol) {
+            let pair = format!("{canon}USDT");
+            self.live_micro.insert(pair.clone(), (tbr, tbz));
+            self.live_micro_detail.insert(
+                pair,
+                LiveMicrostructureReading {
+                    ts_ms,
+                    taker_buy_ratio: tbr,
+                    taker_buy_pct: tbr * 100.0,
+                    order_flow_imbalance: (2.0 * tbr - 1.0).clamp(-1.0, 1.0),
+                    trade_burst_z: tbz,
+                    trade_count,
+                    spread_pct: sp,
+                },
             );
         }
     }
@@ -1051,6 +1166,34 @@ impl Aras {
             }
             episode_id = Some(ep_id);
             self.episodes_recorded = self.episodes_recorded.saturating_add(1);
+            self.last_forecasts.insert(
+                symbol.to_string(),
+                SymbolForecastSnapshot {
+                    ts_ms: ts,
+                    close_price: bar.close,
+                    final_net_bps: ctx.final_bps,
+                    model_net_bps: ctx.model_bps,
+                    memory_bps: ctx.memory_bps,
+                    sigma_bps: ctx.sigma_bps,
+                    p_up_net: ctx.p_up_net,
+                    score_bps: ctx.score,
+                    vol_stress: ctx.frame.vol_stress,
+                    spread_stress: ctx.frame.spread_stress,
+                    bar_vol_bps: ctx.frame.bar_vol_bps,
+                    last_action: action.clone(),
+                },
+            );
+            if self.last_forecasts.len() > 32 {
+                if let Some(first_key) = self
+                    .last_forecasts
+                    .keys()
+                    .find(|k| canonical_halal_symbol(k).is_none())
+                    .cloned()
+                {
+                    self.last_forecasts.remove(&first_key);
+                }
+            }
+
             self.pending
                 .entry(symbol.to_string())
                 .or_default()
@@ -2062,6 +2205,947 @@ impl Aras {
 
     pub fn flow_metrics(&self) -> FlowMetricsSummary {
         self.flow.metrics(self.used_state_bytes())
+    }
+
+    // ---------------------------------------------------------------------
+    // Startup / Manual Non-Destructive Recalibration & Live Activity APIs
+    // ---------------------------------------------------------------------
+
+    pub fn calibration_status(&self) -> &CalibrationRuntimeStatus {
+        &self.calibration_runtime
+    }
+
+    /// Advances and records an intermediate startup or manual calibration stage
+    /// (`initializing -> syncing_feeds -> calibrating_priors -> ready`) for live SSE progress
+    /// without resetting any learned weights, atoms, or episodes.
+    pub fn begin_calibration_stage(
+        &mut self,
+        trigger: &str,
+        stage: CalibrationStage,
+        ts_ms: TsMs,
+    ) -> CalibrationRuntimeStatus {
+        let next_run_id = if stage == CalibrationStage::Initializing || !self.calibration_runtime.active {
+            self.calibration_runtime.run_id.saturating_add(1).max(1)
+        } else {
+            self.calibration_runtime.run_id.max(1)
+        };
+        let started = if stage == CalibrationStage::Initializing || !self.calibration_runtime.active {
+            ts_ms
+        } else {
+            self.calibration_runtime.started_ts_ms
+        };
+        let watched = self
+            .bars
+            .keys()
+            .filter(|k| canonical_halal_symbol(k).is_some())
+            .count()
+            .max(APPROVED_HALAL_SYMBOLS.len());
+        let total_bars: usize = self
+            .bars
+            .iter()
+            .filter(|(k, _)| canonical_halal_symbol(k).is_some())
+            .map(|(_, v)| v.len())
+            .sum();
+        let reserve_pct = (self.caps.reserve_target * 100.0).round() as u32;
+        let coin_cap_pct = (self.caps.per_coin_cap * 100.0).round() as u32;
+        let status = CalibrationRuntimeStatus::from_stage(
+            next_run_id,
+            trigger,
+            stage,
+            ts_ms,
+            started,
+            watched,
+            total_bars,
+            self.flow.norm.mean.len(),
+            self.flow.atlas.atoms.len(),
+            self.flow.plastic_updates,
+            self.calibration.verify_bounds(),
+            reserve_pct,
+            coin_cap_pct,
+        );
+        self.calibration_runtime = status.clone();
+        status
+    }
+
+    /// Runs a full non-destructive recalibration pass (`initializing -> syncing_feeds -> calibrating_priors -> ready`)
+    /// using the latest known engine timestamp (or current wall-clock UTC ms if `updated_ts == 0`).
+    /// Re-verifies calibration error bounds, normalizer stability, and regime priors WITHOUT wiping learned weights or history.
+    pub fn recalibrate(&mut self, trigger: &str) -> RecalibrationReport {
+        let now_ms = if self.updated_ts > 0 {
+            self.updated_ts
+        } else {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(self.born_ts)
+        };
+        self.recalibrate_at(trigger, now_ms)
+    }
+
+    /// Deterministic timestamped non-destructive recalibration pass (`initializing -> syncing_feeds -> calibrating_priors -> ready`).
+    /// Preserves all learned weights (`w_out`, `w_enc`, `w_h`), KDA fast memory, `OpenFrozenBathAtlas` atoms,
+    /// beliefs, and episodic/semantic memory (`0`-bit drift guaranteed when `learning_enabled == false`).
+    pub fn recalibrate_at(&mut self, trigger: &str, ts_ms: TsMs) -> RecalibrationReport {
+        let cfg = self.config.clone();
+        let norm_trigger = if trigger.trim().eq_ignore_ascii_case("manual") {
+            "manual"
+        } else {
+            "startup"
+        };
+        let run_id = self.calibration_runtime.run_id.saturating_add(1).max(1);
+        let watched = self
+            .bars
+            .keys()
+            .filter(|k| canonical_halal_symbol(k).is_some())
+            .count()
+            .max(APPROVED_HALAL_SYMBOLS.len());
+        let total_bars: usize = self
+            .bars
+            .iter()
+            .filter(|(k, _)| canonical_halal_symbol(k).is_some())
+            .map(|(_, v)| v.len())
+            .sum();
+
+        let weights_before = self.flow.w_out.clone();
+        let atoms_before = self.flow.atlas.atoms.len();
+        let updates_before = self.flow.plastic_updates;
+        let episodes_before = self.memory.episodes.len();
+
+        let mut stages = Vec::with_capacity(4);
+
+        // Stage 1: Initializing
+        let s1 = CalibrationRuntimeStatus::from_stage(
+            run_id,
+            norm_trigger,
+            CalibrationStage::Initializing,
+            ts_ms,
+            ts_ms,
+            watched,
+            total_bars,
+            self.flow.norm.mean.len(),
+            atoms_before,
+            updates_before,
+            true,
+            (self.caps.reserve_target * 100.0).round() as u32,
+            (self.caps.per_coin_cap * 100.0).round() as u32,
+        );
+        stages.push(CalibrationStageStep {
+            stage: s1.stage,
+            stage_label: s1.stage_label.clone(),
+            progress_pct: s1.progress_pct,
+            headline: s1.headline.clone(),
+            detail: s1.detail.clone(),
+            ts_ms,
+        });
+
+        // Stage 2: SyncingFeeds (expire stale intentions & refresh time-alignment without dropping history)
+        self.updated_ts = self.updated_ts.max(ts_ms);
+        let _ = self.intentions.expire(ts_ms);
+        self.attention.expire(ts_ms);
+        let s2 = CalibrationRuntimeStatus::from_stage(
+            run_id,
+            norm_trigger,
+            CalibrationStage::SyncingFeeds,
+            ts_ms,
+            ts_ms,
+            watched,
+            total_bars,
+            self.flow.norm.mean.len(),
+            atoms_before,
+            updates_before,
+            true,
+            (self.caps.reserve_target * 100.0).round() as u32,
+            (self.caps.per_coin_cap * 100.0).round() as u32,
+        );
+        stages.push(CalibrationStageStep {
+            stage: s2.stage,
+            stage_label: s2.stage_label.clone(),
+            progress_pct: s2.progress_pct,
+            headline: s2.headline.clone(),
+            detail: s2.detail.clone(),
+            ts_ms,
+        });
+
+        // Stage 3: CalibratingPriors (verify calibration bounds, normalizer stability, regime priors, and live risk caps)
+        let cal_summary = self.calibration.summary();
+        let tracker_ok = self.calibration.verify_bounds();
+        let (healthy_norm, repaired_norm, calibrator_tempered, flow_ok) = self
+            .flow
+            .verify_and_stabilize_for_recalibration(
+                cal_summary.ece,
+                cal_summary.n,
+                cfg.learning_enabled,
+            );
+        if cfg.learning_enabled {
+            for b in self.beliefs.beliefs.values_mut() {
+                if !b.p.is_finite() {
+                    b.p = b.prior.clamp(0.001, 0.999);
+                } else {
+                    b.p = clamp(b.p, 0.001, 0.999);
+                }
+            }
+        }
+        let last_vol = self.caps.inputs.vol_stress;
+        let last_spread = self.caps.inputs.spread_stress;
+        let sigma = self.flow.global_var_bps2.max(4.0).sqrt();
+        let new_caps = self.recompute_caps(ts_ms, last_vol, last_spread, sigma, false, &cfg);
+        self.refresh_drives(ts_ms, &cfg);
+
+        let reserve_pct = (new_caps.reserve_target * 100.0).round() as u32;
+        let coin_cap_pct = (new_caps.per_coin_cap * 100.0).round() as u32;
+        let bounds_healthy = tracker_ok && flow_ok && self.params.all_within_bounds();
+
+        let s3 = CalibrationRuntimeStatus::from_stage(
+            run_id,
+            norm_trigger,
+            CalibrationStage::CalibratingPriors,
+            ts_ms,
+            ts_ms,
+            watched,
+            total_bars,
+            healthy_norm,
+            self.flow.atlas.atoms.len(),
+            self.flow.plastic_updates,
+            bounds_healthy,
+            reserve_pct,
+            coin_cap_pct,
+        );
+        stages.push(CalibrationStageStep {
+            stage: s3.stage,
+            stage_label: s3.stage_label.clone(),
+            progress_pct: s3.progress_pct,
+            headline: s3.headline.clone(),
+            detail: s3.detail.clone(),
+            ts_ms,
+        });
+
+        // Stage 4: Ready
+        let ready_status = CalibrationRuntimeStatus::from_stage(
+            run_id,
+            norm_trigger,
+            CalibrationStage::Ready,
+            ts_ms,
+            ts_ms,
+            watched,
+            total_bars,
+            healthy_norm,
+            self.flow.atlas.atoms.len(),
+            self.flow.plastic_updates,
+            bounds_healthy,
+            reserve_pct,
+            coin_cap_pct,
+        );
+        stages.push(CalibrationStageStep {
+            stage: ready_status.stage,
+            stage_label: ready_status.stage_label.clone(),
+            progress_pct: ready_status.progress_pct,
+            headline: ready_status.headline.clone(),
+            detail: ready_status.detail.clone(),
+            ts_ms,
+        });
+
+        let weights_preserved = self.flow.w_out == weights_before
+            && self.flow.atlas.atoms.len() == atoms_before
+            && self.flow.plastic_updates == updates_before
+            && self.memory.episodes.len() == episodes_before;
+
+        self.calibration_runtime = ready_status.clone();
+        self.log_journal(
+            ts_ms,
+            "recalibration",
+            None,
+            ready_status.headline.clone(),
+            Some(json!({
+                "run_id": run_id,
+                "trigger": norm_trigger,
+                "watched_streams": watched,
+                "bars_verified": total_bars,
+                "normalizer_channels_ok": healthy_norm,
+                "normalizer_repaired_channels": repaired_norm,
+                "calibrator_tempered": calibrator_tempered,
+                "regime_atoms": self.flow.atlas.atoms.len(),
+                "plastic_updates": self.flow.plastic_updates,
+                "bounds_healthy": bounds_healthy,
+                "weights_preserved": weights_preserved,
+                "reserve_pct": reserve_pct,
+                "coin_cap_pct": coin_cap_pct,
+            })),
+        );
+
+        RecalibrationReport {
+            run_id,
+            trigger: norm_trigger.to_string(),
+            ts_ms,
+            stages,
+            status: ready_status,
+            calibration_summary: cal_summary,
+            weights_preserved,
+            normalizer_repaired_channels: repaired_norm,
+            calibrator_tempered,
+        }
+    }
+
+    /// Computes live readiness (`0..=100`, `>= 82` = entry hurdle cleared) for an approved Halal coin.
+    pub fn symbol_readiness_pct(&self, symbol: &str) -> u32 {
+        let Some(base) = canonical_halal_symbol(symbol) else {
+            return 0;
+        };
+        if let Some(dec) = self
+            .last_decision_cycle
+            .as_ref()
+            .and_then(|cy| cy.coin_decisions.iter().find(|c| c.symbol == base))
+        {
+            return dec.readiness_pct;
+        }
+        let pair = format!("{base}USDT");
+        let bars_warmed = self
+            .bars
+            .get(&pair)
+            .or_else(|| self.bars.get(base))
+            .map(|h| h.len())
+            .unwrap_or(0);
+        let fc = self
+            .last_forecasts
+            .get(&pair)
+            .or_else(|| self.last_forecasts.get(base));
+        if let Some(f) = fc {
+            let spread = self
+                .live_micro_detail
+                .get(&pair)
+                .and_then(|m| if m.is_live() { m.spread_pct } else { None });
+            let (core_edge, risk_cushion) =
+                compute_calibrated_core_edge(f, self.config.round_trip_cost_bps(), spread);
+            compute_readiness_pct(
+                bars_warmed.max(self.config.min_history_bars),
+                self.config.min_history_bars,
+                Some(core_edge - risk_cushion),
+                Some(10.0),
+                0.25,
+                0.0,
+            )
+        } else if bars_warmed > 0 && bars_warmed < self.config.min_history_bars {
+            ((bars_warmed * 45) / self.config.min_history_bars.max(1)).clamp(1, 45) as u32
+        } else {
+            0
+        }
+    }
+
+    /// Builds `Vec<WatchedSymbolStatus>` covering all actively watched approved Halal streams,
+    /// combining Aras's causal readiness and volatility floors with optional live Spot quotes/holdings.
+    pub fn watched_symbols_status(
+        &self,
+        market_inputs: &[MarketWatchInput],
+    ) -> Vec<WatchedSymbolStatus> {
+        let mut by_sym: BTreeMap<&'static str, &MarketWatchInput> = BTreeMap::new();
+        for inp in market_inputs {
+            if let Some(canon) = canonical_halal_symbol(&inp.symbol) {
+                by_sym.insert(canon, inp);
+            }
+        }
+
+        let mut out = Vec::with_capacity(APPROVED_HALAL_SYMBOLS.len());
+        for &base in &APPROVED_HALAL_SYMBOLS {
+            let pair = format!("{base}USDT");
+            let hist = self.bars.get(&pair).or_else(|| self.bars.get(base));
+            let bars_warmed = hist.map(|h| h.len()).unwrap_or(0);
+            let fc = self
+                .last_forecasts
+                .get(&pair)
+                .or_else(|| self.last_forecasts.get(base));
+            let mkt = by_sym.get(base).copied();
+
+            let internal_px = fc
+                .map(|f| f.close_price)
+                .or_else(|| hist.and_then(|h| h.last().map(|b| b.close)))
+                .or_else(|| {
+                    self.marks_micro
+                        .get(&pair)
+                        .or_else(|| self.marks_micro.get(base))
+                        .map(|m| (*m as f64) / 1_000_000.0)
+                })
+                .unwrap_or(0.0);
+
+            let price = mkt
+                .map(|m| m.price)
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or(internal_px);
+
+            // Include all 9 approved Halal coins when market_inputs are provided or when bars exist;
+            // if completely cold with zero bars and zero market_inputs, still report the 9 watched streams at $0.00 warming up.
+            let chg_pct = mkt
+                .map(|m| m.chg_pct)
+                .filter(|c| c.is_finite())
+                .unwrap_or_else(|| {
+                    if let Some(h) = hist {
+                        if h.len() >= 2 && h[0].close > 0.0 {
+                            ((h[h.len() - 1].close / h[0].close) - 1.0) * 100.0
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        0.0
+                    }
+                });
+
+            let is_held = mkt
+                .map(|m| m.is_held)
+                .unwrap_or_else(|| self.paper.is_long(&pair) || self.paper.is_long(base));
+
+            let readiness_pct = if let Some(dec) = self
+                .last_decision_cycle
+                .as_ref()
+                .and_then(|cy| cy.coin_decisions.iter().find(|c| c.symbol == base))
+            {
+                dec.readiness_pct
+            } else if let Some(f) = fc {
+                let spread = self
+                    .live_micro_detail
+                    .get(&pair)
+                    .and_then(|m| if m.is_live() { m.spread_pct } else { None });
+                let (core_edge, risk_cushion) =
+                    compute_calibrated_core_edge(f, self.config.round_trip_cost_bps(), spread);
+                compute_readiness_pct(
+                    bars_warmed.max(self.config.min_history_bars),
+                    self.config.min_history_bars,
+                    Some(core_edge - risk_cushion),
+                    Some(10.0),
+                    0.25,
+                    chg_pct,
+                )
+            } else if bars_warmed > 0 && bars_warmed < self.config.min_history_bars {
+                ((bars_warmed * 45) / self.config.min_history_bars.max(1)).clamp(1, 45) as u32
+            } else {
+                0
+            };
+
+            let swing = fc
+                .map(|f| (2.2 * f.bar_vol_bps / 10_000.0).clamp(0.008, 0.065))
+                .unwrap_or(0.015);
+            let floor_price = mkt
+                .map(|m| m.floor_price)
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or_else(|| if price > 0.0 { price * (1.0 - swing) } else { 0.0 });
+            let target_price = mkt
+                .map(|m| m.target_price)
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or_else(|| {
+                    if price > 0.0 {
+                        price * (1.0 + 1.5 * swing)
+                    } else {
+                        0.0
+                    }
+                });
+
+            let status_label = if self.calibration_runtime.active {
+                "Calibrating".to_string()
+            } else if let Some(dec) = self
+                .last_decision_cycle
+                .as_ref()
+                .and_then(|cy| cy.coin_decisions.iter().find(|c| c.symbol == base))
+            {
+                format!("{} · {}", dec.decision, dec.sub_status)
+            } else if is_held {
+                if price > 0.0 && floor_price > 0.0 && price <= floor_price * 1.005 {
+                    "HOLD · Near Floor".to_string()
+                } else {
+                    "HOLD · Position".to_string()
+                }
+            } else if self.kill_switch || self.caps.pressure >= 0.78 {
+                "HOLD · Protected".to_string()
+            } else if price <= 0.0 && bars_warmed == 0 {
+                "HOLD · Awaiting Feed".to_string()
+            } else if bars_warmed > 0 && bars_warmed < self.config.min_history_bars {
+                format!("HOLD · Warming up {bars_warmed}/{}", self.config.min_history_bars)
+            } else if self.autonomy_paused {
+                if readiness_pct >= 82 {
+                    "HOLD · Setup Ready (Paused)".to_string()
+                } else {
+                    "HOLD · Paused".to_string()
+                }
+            } else if readiness_pct >= 82 {
+                "BUY · Entry Ready".to_string()
+            } else if readiness_pct >= 68 {
+                "HOLD · Building Momentum".to_string()
+            } else {
+                "HOLD · Cash".to_string()
+            };
+
+            out.push(WatchedSymbolStatus {
+                symbol: base.to_string(),
+                name: halal_coin_name(base).to_string(),
+                price,
+                chg_pct,
+                readiness_pct,
+                floor_price,
+                target_price,
+                is_held,
+                bars_warmed,
+                status_label: sanitize_consumer_copy(&status_label),
+            });
+        }
+        out
+    }
+
+    /// Converts one `JournalEntry` into a consumer-clean `LiveActivityItem` (`None` if internal/redundant).
+    pub fn journal_entry_activity(&self, entry: &JournalEntry) -> Option<LiveActivityItem> {
+        let reserve_pct = (self.caps.reserve_target * 100.0).round() as u32;
+        let coin_cap_pct = (self.caps.per_coin_cap * 100.0).round() as u32;
+        journal_entry_to_activity_item(entry, reserve_pct, coin_cap_pct)
+    }
+
+    /// Returns up to `limit` newest consumer-clean `LiveActivityItem`s from Aras's journal.
+    pub fn activity_timeline(&self, limit: usize) -> Vec<LiveActivityItem> {
+        let reserve_pct = (self.caps.reserve_target * 100.0).round() as u32;
+        let coin_cap_pct = (self.caps.per_coin_cap * 100.0).round() as u32;
+        let mut items = Vec::with_capacity(limit.min(self.journal.len()));
+        for entry in self.journal.iter().rev() {
+            if items.len() >= limit {
+                break;
+            }
+            if let Some(item) = journal_entry_to_activity_item(entry, reserve_pct, coin_cap_pct) {
+                items.push(item);
+            }
+        }
+        items
+    }
+
+    /// Standalone `LiveActivitySnapshot` derived solely from `Aras` internal state.
+    pub fn live_activity_snapshot(
+        &self,
+        now_ts_ms: TsMs,
+        poll_interval_secs: u64,
+        bar_interval_secs: u64,
+    ) -> LiveActivitySnapshot {
+        let last_poll = self.last_bar_ts.values().copied().max().unwrap_or(self.updated_ts);
+        let api_connected = !self.bars.is_empty() || !self.paper.positions.is_empty();
+        self.live_activity_with_market(
+            now_ts_ms,
+            last_poll,
+            poll_interval_secs,
+            bar_interval_secs,
+            api_connected,
+            &[],
+        )
+    }
+
+    /// Full `LiveActivitySnapshot` combining `Aras` intelligence state with live Spot quotes & holdings.
+    pub fn live_activity_with_market(
+        &self,
+        now_ts_ms: TsMs,
+        last_poll_ts_ms: TsMs,
+        poll_interval_secs: u64,
+        bar_interval_secs: u64,
+        api_connected: bool,
+        market_inputs: &[MarketWatchInput],
+    ) -> LiveActivitySnapshot {
+        let poll_secs = poll_interval_secs.max(1);
+        let bar_secs = bar_interval_secs.max(60);
+        let bar_ms = bar_secs * 1_000;
+        let next_bar_boundary_ms = ((now_ts_ms / bar_ms) + 1) * bar_ms;
+        let bar_close_secs = ((next_bar_boundary_ms.saturating_sub(now_ts_ms) + 999) / 1_000)
+            .clamp(1, bar_secs);
+
+        let next_check_secs = if last_poll_ts_ms == 0 || now_ts_ms < last_poll_ts_ms {
+            poll_secs.min(bar_close_secs)
+        } else {
+            let elapsed_secs = (now_ts_ms - last_poll_ts_ms) / 1_000;
+            if elapsed_secs >= poll_secs {
+                1
+            } else {
+                (poll_secs - elapsed_secs).max(1)
+            }
+        };
+
+        let watching = self.watched_symbols_status(market_inputs);
+        let events = self.activity_timeline(24);
+        let recent_trade = events.first().and_then(|ev| {
+            if (ev.activity_kind == ActivityKind::TradeBuy
+                || ev.activity_kind == ActivityKind::TradeSell)
+                && now_ts_ms.saturating_sub(ev.ts_ms) <= 90_000
+            {
+                ev.focus_symbol
+                    .as_deref()
+                    .map(|sym| (&ev.activity_kind, sym))
+            } else {
+                None
+            }
+        });
+
+        let reserve_pct = (self.caps.reserve_target * 100.0).round() as u32;
+        let coin_cap_pct = (self.caps.per_coin_cap * 100.0).round() as u32;
+        let (
+            activity_kind,
+            focus_symbol,
+            mut doing_headline,
+            mut doing_detail,
+            mut next_action_when,
+            chips,
+        ) = compose_live_activity_summary(
+            self.calibration_runtime.active,
+            &self.calibration_runtime.headline,
+            &self.calibration_runtime.detail,
+            self.kill_switch,
+            self.caps.pressure,
+            self.autonomy_paused,
+            api_connected,
+            reserve_pct,
+            coin_cap_pct,
+            next_check_secs,
+            bar_close_secs,
+            &watching,
+            recent_trade,
+        );
+
+        if !self.calibration_runtime.active {
+            if let Some(cy) = self.latest_decision_cycle(now_ts_ms) {
+                let next_10m_txt =
+                    crate::driver_copy::format_duration_clean(cy.next_decision_in_secs.max(1));
+                next_action_when = sanitize_consumer_copy(&format!(
+                    "Next 10m HOLD/BUY/SELL decision in {next_10m_txt} (fast floor check in {next_check_secs}s); enters only at >= 82% readiness within {coin_cap_pct}% coin cap."
+                ));
+                if doing_detail.len() < 180 {
+                    doing_detail = sanitize_consumer_copy(&format!(
+                        "{} {}",
+                        cy.current_situation_summary, cy.full_market_check.market_posture
+                    ));
+                }
+                if cy.portfolio_decision == "BUY" && !cy.buy_symbols.is_empty() && !self.autonomy_paused && api_connected {
+                    doing_headline = sanitize_consumer_copy(&format!(
+                        "10m Verdict BUY ({}) and HOLD {} other Halal coins",
+                        cy.buy_symbols.join(", "),
+                        9usize.saturating_sub(cy.buy_symbols.len())
+                    ));
+                } else if cy.portfolio_decision == "SELL" && !cy.sell_symbols.is_empty() && !self.autonomy_paused && api_connected {
+                    doing_headline = sanitize_consumer_copy(&format!(
+                        "10m Verdict SELL ({}) for capital protection; HOLD {} other Halal coins",
+                        cy.sell_symbols.join(", "),
+                        9usize.saturating_sub(cy.sell_symbols.len())
+                    ));
+                }
+            }
+        }
+
+        LiveActivitySnapshot {
+            ts_ms: now_ts_ms,
+            activity_kind,
+            focus_symbol,
+            watching,
+            headline: doing_headline.clone(),
+            doing_headline,
+            doing_detail,
+            next_check_secs,
+            bar_close_secs,
+            next_action_when,
+            chips,
+            events,
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 10-Minute (600s) 9-Coin Situational HOLD / BUY / SELL Decision Engine
+    // ---------------------------------------------------------------------
+
+    /// Ingests bounded multi-timeframe historical candles (`"1d"` up to 120 bars, `"4h"` up to 192 bars,
+    /// `"5m"` up to 144 bars) for an approved Halal coin without mutating `FrozenPlasticity` parameters.
+    pub fn ingest_historical_bars(&mut self, symbol: &str, timeframe: &str, bars: &[Bar]) -> usize {
+        let Some(canon) = canonical_halal_symbol(symbol) else {
+            return 0;
+        };
+        let pair = format!("{canon}USDT");
+        match timeframe.trim().to_ascii_lowercase().as_str() {
+            "1d" | "1day" | "daily" => {
+                let clean = sanitize_valid_bars(bars, MAX_BARS_1D);
+                let n = clean.len();
+                self.bars_1d.insert(pair, clean);
+                n
+            }
+            "4h" => {
+                let clean = sanitize_valid_bars(bars, MAX_BARS_4H);
+                let n = clean.len();
+                self.bars_4h.insert(pair, clean);
+                n
+            }
+            "5m" => {
+                let clean = sanitize_valid_bars(bars, MAX_BARS_5M);
+                let n = clean.len();
+                self.bars_5m.insert(pair, clean);
+                n
+            }
+            "15m" => {
+                let clean = sanitize_valid_bars(bars, self.config.max_history_bars);
+                let n = clean.len();
+                if !self.bars.contains_key(&pair) {
+                    self.bars.insert(pair, clean);
+                }
+                n
+            }
+            _ => 0,
+        }
+    }
+
+    /// Convenience one-shot ingestion of `90d` (`1d`), `30d` (`4h`), and intraday (`5m`) bars for one coin,
+    /// returning its updated `HistoricalRegimeProfile`.
+    pub fn ingest_historical_context(
+        &mut self,
+        symbol: &str,
+        bars_1d: &[Bar],
+        bars_4h: &[Bar],
+        bars_5m: &[Bar],
+    ) -> Option<HistoricalRegimeProfile> {
+        let canon = canonical_halal_symbol(symbol)?;
+        if !bars_1d.is_empty() {
+            self.ingest_historical_bars(canon, "1d", bars_1d);
+        }
+        if !bars_4h.is_empty() {
+            self.ingest_historical_bars(canon, "4h", bars_4h);
+        }
+        if !bars_5m.is_empty() {
+            self.ingest_historical_bars(canon, "5m", bars_5m);
+        }
+        self.historical_regime_profile(canon, None)
+    }
+
+    /// Computes `HistoricalRegimeProfile` (`90d` range, drawdown from `90d` high, `30d` trend slope,
+    /// volatility regime percentile, support/resistance cushion, and matured memory accuracy) for `symbol`.
+    /// Returns `None` for any unknown or non-approved symbol (never silently defaults to `"BTC"`).
+    pub fn historical_regime_profile(
+        &self,
+        symbol: &str,
+        current_price_override: Option<f64>,
+    ) -> Option<HistoricalRegimeProfile> {
+        let canon = canonical_halal_symbol(symbol)?;
+        let pair = format!("{canon}USDT");
+        let b1d = self.bars_1d.get(&pair).map(Vec::as_slice).unwrap_or(&[]);
+        let b4h = self.bars_4h.get(&pair).map(Vec::as_slice).unwrap_or(&[]);
+        let b5m = self.bars_5m.get(&pair).map(Vec::as_slice).unwrap_or(&[]);
+        let b15m = self.bars.get(&pair).map(Vec::as_slice).unwrap_or(&[]);
+        build_historical_regime_profile(
+            canon,
+            b1d,
+            b4h,
+            b5m,
+            b15m,
+            current_price_override,
+            &self.memory.episodes,
+        )
+    }
+
+    /// Computes `FullMarketCheck` across all 9 approved Halal coins (`9/9` breadth, dispersion,
+    /// `BTC` leadership vs alts, `PAXG` defensive gold divergence, and live taker order-flow & spread).
+    pub fn full_market_check(
+        &self,
+        now_ts_ms: TsMs,
+        coin_inputs: &[SituationalCoinInput],
+    ) -> FullMarketCheck {
+        let mut chg_map = BTreeMap::new();
+        let mut micro_map = BTreeMap::new();
+        for &sym in &APPROVED_HALAL_SYMBOLS {
+            let pair = format!("{sym}USDT");
+            let chg = coin_inputs
+                .iter()
+                .find(|c| canonical_halal_symbol(&c.symbol) == Some(sym) && c.price > 0.0)
+                .map(|c| c.chg_24h_pct)
+                .or_else(|| {
+                    if let Some(b1d) = self.bars_1d.get(&pair) {
+                        if b1d.len() >= 2 && b1d[b1d.len() - 2].close > 0.0 {
+                            return Some(
+                                ((b1d[b1d.len() - 1].close / b1d[b1d.len() - 2].close) - 1.0)
+                                    * 100.0,
+                            );
+                        }
+                    }
+                    None
+                });
+            chg_map.insert(sym.to_string(), chg);
+            if let Some(m) = self
+                .live_micro_detail
+                .get(&pair)
+                .or_else(|| self.live_micro_detail.get(sym))
+                .filter(|m| m.is_live())
+                .cloned()
+            {
+                micro_map.insert(sym.to_string(), m);
+            }
+        }
+        build_full_market_check(now_ts_ms, &chg_map, &micro_map)
+    }
+
+    /// Returns `true` when no 10-minute situational cycle has run yet or `DECISION_INTERVAL_SECS` (`600s`) has elapsed.
+    pub fn is_situational_cycle_due(&self, now_ts_ms: TsMs) -> bool {
+        match &self.last_decision_cycle {
+            None => true,
+            Some(prev) => now_ts_ms >= prev.next_decision_at_ms,
+        }
+    }
+
+    /// Returns the most recent 10-minute `DecisionCycleReport` with `next_decision_in_secs` updated to `now_ts_ms`.
+    pub fn latest_decision_cycle(&self, now_ts_ms: TsMs) -> Option<DecisionCycleReport> {
+        self.last_decision_cycle
+            .as_ref()
+            .map(|r| r.with_now(now_ts_ms))
+    }
+
+    /// Runs an explicit 10-minute (`600s`) situational `HOLD / BUY / SELL` decision cycle across all 9 Halal coins,
+    /// persisting the report on `Aras` and logging a consumer-pure timeline entry (`focus_symbol: None` when multi-coin).
+    pub fn evaluate_situational_cycle(
+        &mut self,
+        now_ts_ms: TsMs,
+        api_connected: bool,
+        cash_usd: f64,
+        equity_usd: f64,
+        coin_inputs: &[SituationalCoinInput],
+    ) -> DecisionCycleReport {
+        let cycle_id = if self.next_decision_cycle_id == 0 {
+            1
+        } else {
+            self.next_decision_cycle_id
+        };
+        self.next_decision_cycle_id = cycle_id.saturating_add(1);
+
+        // Never substitute synthetic paper cash when wallet balance is zero or unsynced!
+        let eff_cash = if cash_usd.is_finite() && cash_usd >= 0.0 {
+            cash_usd
+        } else {
+            0.0
+        };
+        let eff_eq = if equity_usd.is_finite() && equity_usd > 0.0 {
+            equity_usd
+        } else {
+            0.0
+        };
+
+        let derived_inputs: Vec<SituationalCoinInput>;
+        let inputs_ref: &[SituationalCoinInput] = if coin_inputs.is_empty() {
+            derived_inputs = APPROVED_HALAL_SYMBOLS
+                .iter()
+                .map(|&sym| {
+                    let pair = format!("{sym}USDT");
+                    let px = self
+                        .marks_micro
+                        .get(&pair)
+                        .map(|m| (*m as f64) / 1_000_000.0)
+                        .or_else(|| self.bars.get(&pair).and_then(|h| h.last().map(|b| b.close)))
+                        .or_else(|| self.bars_5m.get(&pair).and_then(|h| h.last().map(|b| b.close)))
+                        .or_else(|| self.bars_1d.get(&pair).and_then(|h| h.last().map(|b| b.close)))
+                        .unwrap_or(0.0);
+                    let pos = self.paper.position(&pair);
+                    let qty = pos.map(|p| (p.qty_micro as f64) / 1_000_000.0).unwrap_or(0.0);
+                    let avg_px = pos
+                        .map(|p| (p.avg_entry_price_micro as f64) / 1_000_000.0)
+                        .unwrap_or(0.0);
+                    let cost_usd = pos
+                        .map(|p| (p.cost_basis_micro as f64) / 1_000_000.0)
+                        .unwrap_or(0.0);
+                    SituationalCoinInput {
+                        symbol: sym.to_string(),
+                        price: px,
+                        chg_24h_pct: 0.0,
+                        is_held: qty > 0.0,
+                        held_qty: qty,
+                        cost_basis_usd: cost_usd,
+                        avg_entry_price: avg_px,
+                        floor_price: if px > 0.0 { px * 0.982 } else { 0.0 },
+                        target_price: if px > 0.0 { px * 1.028 } else { 0.0 },
+                    }
+                })
+                .collect();
+            &derived_inputs
+        } else {
+            coin_inputs
+        };
+
+        let report = compute_situational_decision_cycle(
+            cycle_id,
+            now_ts_ms,
+            api_connected,
+            self.autonomy_paused,
+            self.kill_switch,
+            self.calibration_runtime.active,
+            self.config.min_history_bars,
+            self.config.round_trip_cost_bps(),
+            &self.caps,
+            eff_cash,
+            eff_eq,
+            &self.bars_1d,
+            &self.bars_4h,
+            &self.bars_5m,
+            &self.bars,
+            &self.last_forecasts,
+            &self.live_micro_detail,
+            &self.memory.episodes,
+            inputs_ref,
+        );
+
+        let single_sym: Option<String> =
+            if report.buy_symbols.len() + report.sell_symbols.len() == 1 {
+                report
+                    .sell_symbols
+                    .first()
+                    .or_else(|| report.buy_symbols.first())
+                    .cloned()
+            } else {
+                None
+            };
+
+        self.log_journal(
+            now_ts_ms,
+            "situational_cycle",
+            single_sym.as_deref(),
+            report.current_situation_summary.clone(),
+            Some(json!({
+                "cycle_id": report.cycle_id,
+                "decision_interval_secs": DECISION_INTERVAL_SECS,
+                "portfolio_decision": report.portfolio_decision,
+                "paused": self.autonomy_paused || !api_connected,
+                "buy_symbols": report.buy_symbols,
+                "sell_symbols": report.sell_symbols,
+                "hold_position_symbols": report.hold_position_symbols,
+                "hold_cash_symbols": report.hold_cash_symbols,
+                "old_history_summary": report.old_history_summary,
+                "full_market_summary": report.full_market_summary,
+                "current_situation_summary": report.current_situation_summary,
+            })),
+        );
+
+        self.last_decision_cycle = Some(report.clone());
+        report
+    }
+
+    /// Read-only fast 20s between-cycle protective floor-breach check on held Spot positions.
+    pub fn peek_emergency_floor_protections(
+        &self,
+        now_ts_ms: TsMs,
+        coin_inputs: &[SituationalCoinInput],
+    ) -> Vec<EmergencyFloorAlert> {
+        if self.autonomy_paused || self.kill_switch {
+            return Vec::new();
+        }
+        evaluate_emergency_floor_protections(now_ts_ms, coin_inputs)
+    }
+
+    /// Fast 20s between-cycle protective floor-breach check that also logs any emergency exit into the timeline.
+    pub fn check_emergency_floor_protections(
+        &mut self,
+        now_ts_ms: TsMs,
+        coin_inputs: &[SituationalCoinInput],
+    ) -> Vec<EmergencyFloorAlert> {
+        let alerts = self.peek_emergency_floor_protections(now_ts_ms, coin_inputs);
+        for al in &alerts {
+            self.log_journal(
+                now_ts_ms,
+                "emergency_floor_exit",
+                Some(&al.symbol),
+                al.reason.clone(),
+                Some(json!({
+                    "symbol": al.symbol,
+                    "price": al.price,
+                    "floor_price": al.floor_price,
+                    "breach_pct": al.breach_pct,
+                    "decision": al.decision,
+                })),
+            );
+        }
+        alerts
     }
 
     pub fn replay(

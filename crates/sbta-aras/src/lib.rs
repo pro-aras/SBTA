@@ -18,12 +18,17 @@ pub mod persist;
 pub mod registry;
 pub mod risk;
 pub mod self_model;
+pub mod situational;
 pub mod types;
 pub mod weights;
 
 pub use aras::{
     Aras, ArasConfig, CycleReport, HeartbeatReport, MemoryTrace, OutcomeReport, PendingOutcome,
     ReplayEvent,
+};
+pub use calibration::{
+    CalibrationRuntimeStatus, CalibrationStage, CalibrationStageStep, CalibrationSummary,
+    CalibrationTracker, RecalibrationReport,
 };
 pub use flow::{ContinuousFlowCore, FlowCoreConfig, FlowMetricsSummary, FlowPrediction};
 pub use persist::{
@@ -33,4 +38,13 @@ pub use registry::{
     CoinScreenStatus, FourSourceVerdicts, ScreenDecision, ScreenedCoin, ScreenedCoinsRegistry,
     SourceVerdict,
 };
-pub use types::{Bar, Fill, Identity, JournalEntry, Mode, TsMs};
+pub use situational::{
+    CoinSituationalDecision, DecisionCycleReport, EmergencyFloorAlert, FullMarketCheck,
+    HistoricalRegimeProfile, LiveMicrostructureReading, SituationalCoinInput,
+    DECISION_INTERVAL_SECS,
+};
+pub use types::{
+    canonical_halal_symbol, halal_coin_name, ActivityKind, Bar, Fill, Identity, JournalEntry,
+    LiveActivityItem, LiveActivitySnapshot, MarketWatchInput, Mode, SymbolForecastSnapshot, TsMs,
+    WatchedSymbolStatus, APPROVED_HALAL_SYMBOLS,
+};

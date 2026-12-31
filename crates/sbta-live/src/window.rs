@@ -1,18 +1,28 @@
 // Native OS desktop window shell (`tao` + `wry` WebView) for SBTA.
-// Keeps full standard OS window decorations, original SBTA icon assets, and
-// Wayland/X11 `app_id = "sbta-live"` binding for Linux dock matching.
+// Keeps full standard OS window decorations, original SBTA icon assets,
+// Wayland/X11 `app_id = "sbta-live"` binding for Linux dock matching, smooth
+// mobile form-factor resizing down to `360px` wide without clamping bounce,
+// and persisted window geometry (`width`, `height`, `x`, `y`) in SQLite `workspace_prefs`.
 
 #![forbid(unsafe_code)]
 
+use sbta_store::{
+    WindowGeometry, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH,
+};
 use std::io::Cursor;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use tao::{
-    dpi::LogicalSize,
+    dpi::{LogicalPosition, LogicalSize},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     window::{Icon, WindowBuilder},
 };
-use wry::WebViewBuilder;
+use wry::{WebContext, WebViewBuilder};
 
+#[cfg(target_os = "linux")]
+use gtk::prelude::WidgetExt;
 #[cfg(target_os = "linux")]
 use tao::platform::unix::WindowExtUnix;
 #[cfg(target_os = "linux")]
@@ -24,6 +34,7 @@ use tao::dpi::PhysicalSize;
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 
 pub const EMBEDDED_LOGO_PNG: &[u8] = include_bytes!("../../../assets/sbta-logo.png");
+const GEOMETRY_SAVE_DEBOUNCE: Duration = Duration::from_millis(400);
 
 fn downsample_rgba_half(src: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
     let nw = (w / 2).max(1);
@@ -130,22 +141,79 @@ fn is_allowed_navigation(nav_url: &str, allowed_port: u16) -> bool {
     false
 }
 
-/// Launches the native OS window hosting the local SBTA daemon UI.
-/// Must be called on the main OS thread.
+/// Launches the native OS window hosting the local SBTA daemon UI with default geometry.
 pub fn launch_native_window(url: &str, title: &str) -> Result<&'static str, String> {
+    launch_native_window_with_geometry(url, title, None, |_| {})
+}
+
+fn resolve_webview_data_dir(custom: Option<PathBuf>) -> PathBuf {
+    custom.unwrap_or_else(|| crate::updater::sbta_user_root_dir().join("webview"))
+}
+
+/// Launches the native OS window with persisted `WindowGeometry` and smooth `360px` mobile
+/// resizing without clamping glitches. Must be called on the main OS thread.
+pub fn launch_native_window_with_geometry<F>(
+    url: &str,
+    title: &str,
+    initial_geometry: Option<WindowGeometry>,
+    on_save_geometry: F,
+) -> Result<&'static str, String>
+where
+    F: FnMut(WindowGeometry) + 'static,
+{
+    launch_native_window_with_geometry_and_data_dir(
+        url,
+        title,
+        initial_geometry,
+        Some(resolve_webview_data_dir(None)),
+        on_save_geometry,
+    )
+}
+
+/// Launches the native OS window with persisted `WindowGeometry`, smooth `360px` mobile resizing,
+/// and an explicit user-writable `WebContext` data directory (preventing Windows WebView2 failures
+/// when installed under `C:\Program Files\SBTA`). Must be called on the main OS thread.
+pub fn launch_native_window_with_geometry_and_data_dir<F>(
+    url: &str,
+    title: &str,
+    initial_geometry: Option<WindowGeometry>,
+    webview_data_dir: Option<PathBuf>,
+    mut on_save_geometry: F,
+) -> Result<&'static str, String>
+where
+    F: FnMut(WindowGeometry) + 'static,
+{
     #[cfg(target_os = "linux")]
     {
         gtk::glib::set_prgname(Some("sbta-live"));
         gtk::glib::set_application_name("SBTA");
     }
 
+    let start_geom = initial_geometry
+        .map(|g| WindowGeometry::clamp_valid(g.width, g.height, g.x, g.y))
+        .unwrap_or_else(|| WindowGeometry {
+            width: DEFAULT_WINDOW_WIDTH,
+            height: DEFAULT_WINDOW_HEIGHT,
+            x: None,
+            y: None,
+        });
+
     let event_loop = EventLoopBuilder::<()>::with_user_event().build();
+    debug_assert_eq!(MIN_WINDOW_WIDTH, 360);
+    debug_assert_eq!(MIN_WINDOW_HEIGHT, 480);
     let mut wb = WindowBuilder::new()
         .with_title(title)
         .with_decorations(true)
-        .with_inner_size(LogicalSize::new(1420.0, 900.0))
-        .with_min_inner_size(LogicalSize::new(390.0, 540.0))
+        .with_inner_size(LogicalSize::new(
+            start_geom.width as f64,
+            start_geom.height as f64,
+        ))
+        .with_min_inner_size(LogicalSize::new(360.0, 480.0))
         .with_resizable(true);
+
+    if let (Some(px), Some(py)) = (start_geom.x, start_geom.y) {
+        wb = wb.with_position(LogicalPosition::new(px as f64, py as f64));
+    }
 
     #[cfg(target_os = "windows")]
     {
@@ -173,35 +241,133 @@ pub fn launch_native_window(url: &str, title: &str) -> Result<&'static str, Stri
         .build(&event_loop)
         .map_err(|e| format!("failed creating native SBTA window: {e}"))?;
 
+    let resolved_wv_dir = resolve_webview_data_dir(webview_data_dir);
+    let _ = std::fs::create_dir_all(&resolved_wv_dir);
+    let mut web_context = WebContext::new(Some(resolved_wv_dir));
     let allowed_port = extract_local_port(url).unwrap_or(8795);
-    let builder = WebViewBuilder::new()
+    let builder = WebViewBuilder::with_web_context(&mut web_context)
         .with_url(url)
         .with_initialization_script("window.__SBTA_NATIVE__ = true;")
         .with_navigation_handler(move |nav_url| is_allowed_navigation(&nav_url, allowed_port));
 
     #[cfg(target_os = "linux")]
-    let _webview = {
+    let webview = {
         let vbox = window
             .default_vbox()
             .ok_or_else(|| "GTK default_vbox unavailable on native window".to_string())?;
-        builder
+        // Ensure GTK container allows shrinking smoothly down to 360px mobile width without bounce.
+        vbox.set_size_request(MIN_WINDOW_WIDTH as i32, MIN_WINDOW_HEIGHT as i32);
+        let wv = builder
             .build_gtk(vbox)
-            .map_err(|e| format!("failed creating WebKitGTK webview: {e}"))?
+            .map_err(|e| format!("failed creating WebKitGTK webview: {e}"))?;
+        wv
     };
 
     #[cfg(not(target_os = "linux"))]
-    let _webview = builder
+    let webview = builder
         .build(&window)
         .map_err(|e| format!("failed creating native webview: {e}"))?;
 
+    let mut tracked_geom = start_geom;
+    let mut dirty = false;
+    let mut last_saved_at = Instant::now();
+
     event_loop.run(move |event, _, control_flow| {
+        let _keep_webview_alive = &webview;
+        let _keep_web_context_alive = &web_context;
         *control_flow = ControlFlow::Wait;
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            *control_flow = ControlFlow::Exit;
+
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::Resized(phys_size),
+                ..
+            } => {
+                let scale = window.scale_factor().max(0.5);
+                let logical = phys_size.to_logical::<f64>(scale);
+                let next = WindowGeometry::clamp_valid(
+                    logical.width.round() as u32,
+                    logical.height.round() as u32,
+                    tracked_geom.x,
+                    tracked_geom.y,
+                );
+                if next != tracked_geom {
+                    tracked_geom = next;
+                    dirty = true;
+                    if last_saved_at.elapsed() >= GEOMETRY_SAVE_DEBOUNCE {
+                        on_save_geometry(tracked_geom.clone());
+                        last_saved_at = Instant::now();
+                        dirty = false;
+                    }
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Moved(phys_pos),
+                ..
+            } => {
+                let scale = window.scale_factor().max(0.5);
+                let logical = phys_pos.to_logical::<f64>(scale);
+                let next = WindowGeometry::clamp_valid(
+                    tracked_geom.width,
+                    tracked_geom.height,
+                    Some(logical.x.round() as i32),
+                    Some(logical.y.round() as i32),
+                );
+                if next != tracked_geom {
+                    tracked_geom = next;
+                    dirty = true;
+                    if last_saved_at.elapsed() >= GEOMETRY_SAVE_DEBOUNCE {
+                        on_save_geometry(tracked_geom.clone());
+                        last_saved_at = Instant::now();
+                        dirty = false;
+                    }
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                if dirty {
+                    on_save_geometry(tracked_geom.clone());
+                    dirty = false;
+                }
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::LoopDestroyed => {
+                if dirty {
+                    on_save_geometry(tracked_geom.clone());
+                    dirty = false;
+                }
+            }
+            _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_window_supports_360px_mobile_width_and_strict_local_navigation() {
+        assert_eq!(MIN_WINDOW_WIDTH, 360);
+        assert_eq!(MIN_WINDOW_HEIGHT, 480);
+        let geom = WindowGeometry::clamp_valid(360, 720, Some(24), Some(48));
+        assert_eq!(geom.width, 360);
+        assert_eq!(geom.height, 720);
+
+        assert_eq!(extract_local_port("http://127.0.0.1:8795/"), Some(8795));
+        assert_eq!(extract_local_port("http://localhost:18791?x=1"), Some(18791));
+        assert!(is_allowed_navigation("http://127.0.0.1:8795/", 8795));
+        assert!(is_allowed_navigation("blob:http://127.0.0.1:8795/abc", 8795));
+        assert!(!is_allowed_navigation("https://evil.example.com/", 8795));
+        assert!(decode_embedded_icon().is_some());
+
+        let default_wv = resolve_webview_data_dir(None);
+        assert_eq!(
+            default_wv.file_name().and_then(|s| s.to_str()),
+            Some("webview")
+        );
+        let custom_wv = std::env::temp_dir().join("sbta_custom_webview");
+        assert_eq!(resolve_webview_data_dir(Some(custom_wv.clone())), custom_wv);
+    }
 }

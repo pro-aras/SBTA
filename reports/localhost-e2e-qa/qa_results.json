@@ -1,14 +1,14 @@
 {
-  "checks_passed": 35,
-  "checks_total": 35,
-  "frames_captured": 46,
+  "checks_passed": 53,
+  "checks_total": 53,
+  "frames_captured": 23,
   "video_built": true,
-  "video_bytes": 2067316,
+  "video_bytes": 1521393,
   "checks": [
     {
       "name": "cold_boot_health",
       "pass": true,
-      "detail": "version=4.1.0, slabBytes=150979 (<4MB), crc=97ea6228, rss=42.5MB (<64MB w/ native shell libs)"
+      "detail": "version=4.2.0, slabBytes=1781423 (<4MB), crc=c6d6c187, rss=50.7MB"
     },
     {
       "name": "legacy_v1_cleanup_preserves_vault",
@@ -16,14 +16,29 @@
       "detail": "deleted obsolete gguf/cmm/infer_endpoint while preserving vault/secrets.enc"
     },
     {
+      "name": "startup_calibration_top_center_banner",
+      "pass": true,
+      "detail": "centerErr=0.00px, belowTopbar=True, title='Aras core calibrated and watching 9 Halal Spot pairs'"
+    },
+    {
       "name": "dark_obsidian_palette",
       "pass": true,
-      "detail": "luma=30.8 |G-B|=3.96"
+      "detail": "luma=27.0 |G-B|=4.18"
+    },
+    {
+      "name": "m3e_sculpted_radii_and_connected_groups",
+      "pass": true,
+      "detail": "radii=32px/24px/16px, active=999px, inactive=999px 8px 8px 999px"
     },
     {
       "name": "zero_gap_8cards",
       "pass": true,
       "detail": "rows=[['portfolio:7', 'activity:5'], ['holdings:6', 'coins:6'], ['learning:6', 'trades:6'], ['statements:6', 'zakat:6']]"
+    },
+    {
+      "name": "data_adaptive_zero_empty_voids",
+      "pass": true,
+      "detail": "maxVoid=0.0px (<=70px), cards=['portfolio:-1px', 'activity:-1px', 'holdings:-1px', 'coins:-1px', 'learning:-1px', 'trades:-1px', 'statements:-1px', 'zakat:-1px']"
     },
     {
       "name": "dom_11class_purity_overview",
@@ -36,9 +51,59 @@
       "detail": "coins=['BTC', 'PAXG', 'ETH', 'LINK', 'SOL', 'AVAX', 'LTC', 'ADA', 'NEAR']"
     },
     {
-      "name": "live_sse_ticks_and_state_preservation",
+      "name": "user_name_and_live_hijri_calendar_greeting",
       "pass": true,
-      "detail": "tickSeq 1->4, search='link'"
+      "detail": "headline='Good evening, Tariq', greg='Thu, 31 Dec 2026', hijri='21 Rajab 1448 AH', srv_name='Tariq'"
+    },
+    {
+      "name": "secure_pause_ignores_short_click",
+      "pass": true,
+      "detail": "paused stayed False, hint='Hold for 1s to pause'"
+    },
+    {
+      "name": "secure_pause_intentional_hold_toggles",
+      "pass": true,
+      "detail": "1.08s hold toggled paused False -> True"
+    },
+    {
+      "name": "collapsible_menus_preserve_state_across_sse_and_escape_closes",
+      "pass": true,
+      "detail": "tickSeq 7->10, preserved={'coinsAccordionOpen': True, 'watchAccordionOpen': True, 'floatingDdOpen': True}, dd_closed_esc=True"
+    },
+    {
+      "name": "specific_live_activity_and_distinct_svg_icons",
+      "pass": true,
+      "detail": "watched=9, svgBadges=10, countdown='Next 10m decision in 09:59 \u00b7 Floor 1s'"
+    },
+    {
+      "name": "ten_minute_9coin_situational_decision_engine",
+      "pass": true,
+      "detail": "srv_cycle=4, verdict=BUY, countdown='Next 10m decision in 09:59 \u00b7 Floor 1s'->'Next 10m decision in 09:58 \u00b7 Floor 0s', 9coins_ok=True, purity_hits=[]"
+    },
+    {
+      "name": "manual_recalibrate_live_progress",
+      "pass": true,
+      "detail": "banner_visible=True, stage='Verifying Calibration \u00b7 84%'"
+    },
+    {
+      "name": "calibration_banner_auto_dismisses_despite_sse_ticks",
+      "pass": true,
+      "detail": "cal-toast-banner hidden=True after completion"
+    },
+    {
+      "name": "trades_card_single_source_of_truth",
+      "pass": true,
+      "detail": "pill='41 fills', body='December 2026 \u00b7 14 Spot fills\n        \n        +$482.60\n    '"
+    },
+    {
+      "name": "inplace_card_expansion_never_jumps_to_top",
+      "pass": true,
+      "detail": "learning stayed at index=4 (order=0), wells=[352, 323, 305]px, rows=[['portfolio:7', 'activity:5'], ['holdings:6', 'coins:6'], ['learning:12'], ['trades:4', 'statements:4', 'zakat:4']]"
+    },
+    {
+      "name": "card_drag_and_drop_relocation",
+      "pass": true,
+      "detail": "srv_order=['portfolio', 'activity', 'holdings', 'learning', 'coins', 'trades', 'statements', 'zakat'], clean_release=True, handle=45.0x45.0"
     },
     {
       "name": "portfolio_hover_crosshair",
@@ -46,29 +111,44 @@
       "detail": "tooltip shown on pointermove"
     },
     {
+      "name": "live_activity_expanded_10m_situational_panels",
+      "pass": true,
+      "detail": "verdict=BUY, scoreRows=9, cd='Next 10m decision in 09:56 \u00b7 Protective floor check 0s'"
+    },
+    {
       "name": "pause_syncs_to_backend",
       "pass": true,
-      "detail": "backend paused=False"
+      "detail": "backend paused=True"
     },
     {
       "name": "tier3_flow_resolution_atomic",
       "pass": true,
-      "detail": "netCap 10000000000->9750000000, dom_cap=$9,750.00, dom_hero=$10,232.60, wf_close=$10,232.60, pnl_delta=0"
+      "detail": "netCap 10000000000->9750000000, dom_cap=$9,750.00, dom_hero=$10,232.60"
     },
     {
       "name": "tier2_deposit_isolates_profit",
       "pass": true,
-      "detail": "netCap after +$500 dep=10250000000, dom_cap=$10,250.00, dom_zk=$10,732.60, wf_close=$10,732.60, pnl_delta=0"
+      "detail": "netCap after +$500 dep=10250000000, dom_cap=$10,250.00"
     },
     {
       "name": "statement_csv_pdf_real_exports",
       "pass": true,
-      "detail": "csv=701B (BOM ok), pdf=2610B (%PDF-1.4 ok)"
+      "detail": "csv=701B, pdf=2610B"
     },
     {
       "name": "zakat_csv_pdf_exports",
       "pass": true,
       "detail": "zakat_csv=213B, zakat_pdf=2204B"
+    },
+    {
+      "name": "notification_center_full_lifecycle",
+      "pass": true,
+      "detail": "items 4->0, badge_hidden=True, esc_closed=True"
+    },
+    {
+      "name": "reload_preserves_active_engine_and_cleared_notifications",
+      "pass": true,
+      "detail": "paused=False, resurrected_non_cal=[]"
     },
     {
       "name": "privacy_blur_active",
@@ -78,7 +158,7 @@
     {
       "name": "light_mode_daylight_palette",
       "pass": true,
-      "detail": "light_luma=240.4"
+      "detail": "light_luma=237.6"
     },
     {
       "name": "dom_11class_purity_light",
@@ -91,79 +171,84 @@
       "detail": "hits=[]"
     },
     {
-      "name": "venue_switch_syncs_ip_and_zakat",
+      "name": "unified_single_exchange_key_and_left_back_button",
       "pass": true,
-      "detail": "ip_note='Monitored for Live API. Add this outbound IPv4 address to your Binance API key restriction list. Telegram alerts notify you immediately if your IP changes.'"
+      "detail": "splitBtns=0, backLeft=True, size=107x45, cardW=980"
+    },
+    {
+      "name": "settings_escape_returns_to_overview",
+      "pass": true,
+      "detail": "Escape navigated settings -> overview"
     },
     {
       "name": "zero_gap_7cards_zakat_off",
       "pass": true,
-      "detail": "rows=[['portfolio:7', 'activity:5'], ['holdings:6', 'coins:6'], ['learning:4', 'trades:4', 'statements:4']]"
+      "detail": "rows=[['portfolio:7', 'activity:5'], ['holdings:6', 'learning:6'], ['coins:4', 'trades:4', 'statements:4']]"
     },
     {
       "name": "steady_state_pre_backup_rss",
       "pass": true,
-      "detail": "slab=1356893B (<4MB), rss=53.4MB (<80MB w/ native shell libs)"
+      "detail": "slab=2385044B (<4MB), rss=72.2MB"
     },
     {
       "name": "backup_export_ok",
       "pass": true,
-      "detail": "size=4268997B"
+      "detail": "size=7230141B"
     },
     {
       "name": "backup_fail_closed_and_roundtrip",
       "pass": true,
-      "detail": "tamper=400, wrong_pw=400, mut=10750000000, rolled_back=10250000000 (expected 10250000000)"
+      "detail": "tamper=400, wrong_pw=400, rolled_back=10250000000"
     },
     {
-      "name": "width_no_overflow_1440",
+      "name": "responsive_topbar_and_toast_1440",
       "pass": true,
-      "detail": "width=1440px"
+      "detail": "w=1440px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_1280",
+      "name": "responsive_topbar_and_toast_1280",
       "pass": true,
-      "detail": "width=1280px"
+      "detail": "w=1280px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_1120",
+      "name": "responsive_topbar_and_toast_960",
       "pass": true,
-      "detail": "width=1120px"
+      "detail": "w=960px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_960",
+      "name": "responsive_topbar_and_toast_768",
       "pass": true,
-      "detail": "width=960px"
+      "detail": "w=768px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_768",
+      "name": "responsive_topbar_and_toast_480",
       "pass": true,
-      "detail": "width=768px"
+      "detail": "w=480px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_540",
+      "name": "responsive_topbar_and_toast_390",
       "pass": true,
-      "detail": "width=540px"
+      "detail": "w=390px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_390",
+      "name": "responsive_topbar_and_toast_360",
       "pass": true,
-      "detail": "width=390px"
+      "detail": "w=360px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
-      "name": "width_no_overflow_1440",
+      "name": "responsive_topbar_and_toast_1440",
       "pass": true,
-      "detail": "width=1440px"
+      "detail": "w=1440px, centerErr=0.01px, minTap=45px, overlaps=0"
     },
     {
       "name": "concurrent_120_load_stability",
       "pass": true,
-      "detail": "ok=120/120, slab=1350171B (<4MB), rss=94.9MB (<128MB post-4x-backup)"
+      "detail": "ok=120/120, slab=2384662B, rss=127.3MB"
     },
     {
       "name": "updater_tamper_rejected",
       "pass": true,
-      "detail": "manifestVerified=False, err='manifest digest mismatch'"
+      "detail": "manifestVerified=False"
     },
     {
       "name": "updater_same_version_blocked",
@@ -173,60 +258,42 @@
     {
       "name": "updater_e2e_check_download_atomic_install",
       "pass": true,
-      "detail": "ver=4.2.0, backup_exists=True, swapped_bytes=31"
+      "detail": "ver=4.3.0, swapped_bytes=31"
     },
     {
       "name": "restart_full_persistence",
       "pass": true,
-      "detail": "netCap=10250000000, quarantined=False, restart_rss=45.2MB (<64MB w/ native shell libs)"
+      "detail": "netCap=10250000000, user_name='Tariq', restart_rss=55.7MB"
+    },
+    {
+      "name": "reload_persists_name_card_order_and_reopen_cal_banner",
+      "pass": true,
+      "detail": "greet='Good evening, Tariq', order_match=True, reopen_cal=True"
     }
   ],
   "frames": [
     "frame_001_overview_8cards_dark_1440.png",
-    "frame_002_coins_search_link_during_live_tick.png",
-    "frame_003_portfolio_expanded_1M.png",
-    "frame_004_portfolio_tf_1D.png",
-    "frame_005_portfolio_tf_1W.png",
-    "frame_006_portfolio_tf_3M.png",
-    "frame_007_portfolio_tf_ALL.png",
-    "frame_008_portfolio_tf_1M.png",
-    "frame_009_portfolio_hover_crosshair.png",
-    "frame_010_activity_expanded_all.png",
-    "frame_011_activity_filter_hold.png",
-    "frame_012_activity_filter_watch.png",
-    "frame_013_activity_filter_trade.png",
-    "frame_014_activity_filter_all.png",
-    "frame_015_toolbar_paused_state.png",
-    "frame_016_holdings_deep_BTC.png",
-    "frame_017_holdings_deep_PAXG.png",
-    "frame_018_coins_filter_holding.png",
-    "frame_019_coins_filter_watching.png",
-    "frame_020_coins_filter_all.png",
-    "frame_021_coins_search_empty.png",
-    "frame_022_coins_deep_SOL.png",
-    "frame_023_learning_expanded.png",
-    "frame_024_trades_expanded.png",
-    "frame_025_statements_expanded_pending_flow.png",
-    "frame_026_statements_after_flow_resolved.png",
-    "frame_027_statements_after_500_deposit.png",
-    "frame_028_statements_month_2026-11.png",
-    "frame_029_statements_month_2026-10.png",
-    "frame_030_statements_month_2026-12.png",
-    "frame_031_zakat_expanded_silver_lunar.png",
-    "frame_032_zakat_gold_lunar.png",
-    "frame_033_zakat_gold_solar.png",
-    "frame_034_toolbar_blur_hidden.png",
-    "frame_035_overview_light_1440.png",
-    "frame_036_settings_4cards_testnet.png",
-    "frame_037_settings_4cards_live.png",
-    "frame_038_overview_7cards_zakat_off.png",
-    "frame_039_overview_8cards_restored.png",
-    "frame_040_adaptive_width_1280.png",
-    "frame_041_adaptive_width_960.png",
-    "frame_042_adaptive_width_768.png",
-    "frame_043_adaptive_width_390.png",
-    "frame_044_settings_software_updates_available.png",
-    "frame_045_settings_software_updates_ready.png",
-    "frame_046_after_daemon_restart_reload.png"
+    "frame_002_overview_personalized_greeting_ahmad.png",
+    "frame_003_live_activity_10m_situational_checks_open.png",
+    "frame_004_manual_recalibration_top_center.png",
+    "frame_005_learning_expanded_in_place.png",
+    "frame_006_cards_reordered_via_drag_handle.png",
+    "frame_007_portfolio_expanded_1M.png",
+    "frame_008_live_activity_expanded_10m_engine.png",
+    "frame_009_toolbar_paused_state.png",
+    "frame_010_holdings_deep_BTC.png",
+    "frame_011_coins_deep_SOL.png",
+    "frame_012_notification_center_open.png",
+    "frame_013_overview_light_1440.png",
+    "frame_014_settings_unified_key_and_profile.png",
+    "frame_015_overview_7cards_zakat_off.png",
+    "frame_016_adaptive_width_1280.png",
+    "frame_017_adaptive_width_960.png",
+    "frame_018_adaptive_width_768.png",
+    "frame_019_adaptive_width_390.png",
+    "frame_020_adaptive_width_360.png",
+    "frame_021_settings_software_updates_available.png",
+    "frame_022_settings_software_updates_ready.png",
+    "frame_023_after_daemon_restart_reload.png"
   ]
 }

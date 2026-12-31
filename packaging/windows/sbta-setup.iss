@@ -3,7 +3,7 @@
 ; previous program files cleanly in place while removing obsolete V1 engine/model files.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "4.1.0"
+  #define MyAppVersion "4.2.0"
 #endif
 
 [Setup]

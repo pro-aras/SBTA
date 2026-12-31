@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 pub mod exports;
+pub mod notifications;
+pub mod prefs;
 pub mod reconcile;
 pub mod v1_migration;
 pub mod vault;
@@ -9,6 +11,7 @@ pub mod zakat;
 use rusqlite::{params, Connection, OptionalExtension};
 use sbta_aras::{Aras, JournalEntry};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::Path;
@@ -16,6 +19,17 @@ use std::path::Path;
 pub use exports::{
     format_iso_utc_ms, format_micro_csv, format_micro_usd, render_monthly_statement_csv,
     render_monthly_statement_pdf, render_zakat_csv, render_zakat_pdf,
+};
+pub use notifications::{
+    clean_notification_copy, normalize_category, normalize_dedup_key, normalize_severity,
+    NotificationAction, NotificationRecord, NotificationUpsert,
+};
+pub use prefs::{
+    compute_hijri_calendar, compute_hijri_from_ymd, default_card_order_vec, hijri_month_name,
+    hijri_occasion, normalize_card_order_lossy, sanitize_collapsed_groups, sanitize_user_name,
+    validate_card_order, HijriCalendarInfo, WindowGeometry, WorkspacePrefs, WorkspacePrefsPatch,
+    DEFAULT_CARD_ORDER, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MAX_WINDOW_HEIGHT,
+    MAX_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
 };
 pub use reconcile::{
     BalanceFlowRecord, BalanceSyncSnapshot, FlowClassification, FlowResolutionResult,
@@ -36,7 +50,7 @@ pub use zakat::{
     ComplianceFlipEvent, NisabStandard, PurificationEntry, VenueMode, ZakatBasis, ZakatReport,
 };
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 3;
 pub const MICRO: i64 = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,6 +167,18 @@ pub struct SyncCursor {
     pub last_fill_id: u64,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct DecisionCycleRow {
+    pub era: String,
+    pub cycle_id: u64,
+    pub decided_ts_ms: i64,
+    pub portfolio_decision: String,
+    pub old_history_summary: String,
+    pub full_market_summary: String,
+    pub current_situation_summary: String,
+    pub payload_json: String,
+}
+
 pub struct SqliteStore {
     conn: Connection,
 }
@@ -185,7 +211,9 @@ impl SqliteStore {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;",
+             PRAGMA busy_timeout = 5000;
+             PRAGMA cache_size = -1024;
+             PRAGMA temp_store = MEMORY;",
         )?;
         let tx = self.conn.transaction()?;
         tx.execute_batch(
@@ -331,7 +359,61 @@ impl SqliteStore {
                 key TEXT PRIMARY KEY,
                 value_json TEXT NOT NULL,
                 updated_ts_ms INTEGER NOT NULL
-            );",
+            );
+
+            CREATE TABLE IF NOT EXISTS workspace_prefs (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                user_name TEXT NOT NULL DEFAULT '',
+                card_order_json TEXT NOT NULL,
+                collapsed_groups_json TEXT NOT NULL DEFAULT '{}',
+                window_width INTEGER,
+                window_height INTEGER,
+                window_x INTEGER,
+                window_y INTEGER,
+                updated_ts_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                dedup_key TEXT NOT NULL UNIQUE,
+                category TEXT NOT NULL,
+                severity TEXT NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                target_view TEXT NOT NULL DEFAULT 'overview',
+                target_card TEXT NOT NULL DEFAULT '',
+                is_read INTEGER NOT NULL DEFAULT 0,
+                is_dismissed INTEGER NOT NULL DEFAULT 0,
+                is_resolved INTEGER NOT NULL DEFAULT 0,
+                occurrences INTEGER NOT NULL DEFAULT 1,
+                created_ts_ms INTEGER NOT NULL,
+                updated_ts_ms INTEGER NOT NULL,
+                resolved_ts_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_notifications_updated
+                ON notifications(is_dismissed, updated_ts_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS historical_bars_cache (
+                symbol TEXT NOT NULL,
+                interval TEXT NOT NULL,
+                fetched_ts_ms INTEGER NOT NULL,
+                bars_json TEXT NOT NULL,
+                PRIMARY KEY (symbol, interval)
+            );
+
+            CREATE TABLE IF NOT EXISTS decision_cycles_log (
+                era TEXT NOT NULL,
+                cycle_id INTEGER NOT NULL,
+                decided_ts_ms INTEGER NOT NULL,
+                portfolio_decision TEXT NOT NULL,
+                old_history_summary TEXT NOT NULL,
+                full_market_summary TEXT NOT NULL,
+                current_situation_summary TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                PRIMARY KEY (era, cycle_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_decision_cycles_era_ts
+                ON decision_cycles_log(era, decided_ts_ms DESC);",
         )?;
         let already: Option<i64> = tx
             .query_row(
@@ -1027,6 +1109,10 @@ impl SqliteStore {
         }
     }
 
+    pub fn shrink_memory(&self) {
+        let _ = self.conn.execute_batch("PRAGMA shrink_memory;");
+    }
+
     pub fn snapshot_sqlite_bytes(&self, tmp_backup_path: &Path) -> Result<Vec<u8>, StoreError> {
         let _ = fs::remove_file(tmp_backup_path);
         let escaped = tmp_backup_path
@@ -1034,10 +1120,923 @@ impl SqliteStore {
             .replace('\'', "''");
         self.conn
             .execute_batch(&format!("VACUUM INTO '{escaped}';"))?;
+        if let Ok(tmp_conn) = Connection::open(tmp_backup_path) {
+            let _ = tmp_conn.execute_batch(
+                "DELETE FROM historical_bars_cache;
+                 DELETE FROM decision_cycles_log
+                  WHERE rowid NOT IN (
+                      SELECT rowid FROM decision_cycles_log
+                      ORDER BY decided_ts_ms DESC, cycle_id DESC
+                      LIMIT 8
+                  );
+                 VACUUM;",
+            );
+        }
         let bytes = fs::read(tmp_backup_path)
             .map_err(|e| StoreError::Io(format!("read sqlite backup: {e}")))?;
         let _ = fs::remove_file(tmp_backup_path);
+        self.shrink_memory();
         Ok(bytes)
+    }
+
+    // -------------------------------------------------------------------------
+    // Workspace Preferences (`workspace_prefs` table) & Window Geometry
+    // -------------------------------------------------------------------------
+
+    pub fn load_workspace_prefs(&self) -> Result<WorkspacePrefs, StoreError> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT user_name, card_order_json, collapsed_groups_json,
+                        window_width, window_height, window_x, window_y, updated_ts_ms
+                 FROM workspace_prefs WHERE id = 1",
+                [],
+                |r| {
+                    let raw_name: String = r.get(0)?;
+                    let raw_order: String = r.get(1)?;
+                    let raw_groups: String = r.get(2)?;
+                    let ww: Option<i64> = r.get(3)?;
+                    let wh: Option<i64> = r.get(4)?;
+                    let wx: Option<i64> = r.get(5)?;
+                    let wy: Option<i64> = r.get(6)?;
+                    let upd: i64 = r.get(7)?;
+                    Ok((raw_name, raw_order, raw_groups, ww, wh, wx, wy, upd))
+                },
+            )
+            .optional()?;
+
+        if let Some((raw_name, raw_order, raw_groups, ww, wh, wx, wy, upd)) = row {
+            let parsed_order: Vec<String> = serde_json::from_str(&raw_order).unwrap_or_default();
+            let parsed_groups: BTreeMap<String, bool> =
+                serde_json::from_str(&raw_groups).unwrap_or_default();
+            let window_geometry = match (ww, wh) {
+                (Some(w), Some(h)) if w > 0 && h > 0 => Some(WindowGeometry::clamp_valid(
+                    w as u32,
+                    h as u32,
+                    wx.map(|v| v as i32),
+                    wy.map(|v| v as i32),
+                )),
+                _ => None,
+            };
+            return Ok(WorkspacePrefs {
+                user_name: sanitize_user_name(&raw_name),
+                card_order: normalize_card_order_lossy(&parsed_order),
+                collapsed_groups: sanitize_collapsed_groups(&parsed_groups),
+                window_geometry,
+                updated_ts_ms: upd,
+            });
+        }
+
+        // Backfill seamlessly from any legacy `workspace` KV JSON if present.
+        let mut prefs = WorkspacePrefs::default();
+        if let Ok(Some(ws)) = self.get_kv("workspace") {
+            if let Some(name) = ws
+                .get("user_name")
+                .or_else(|| ws.get("userName"))
+                .and_then(|v| v.as_str())
+            {
+                prefs.user_name = sanitize_user_name(name);
+            }
+            if let Some(arr) = ws
+                .get("card_order")
+                .or_else(|| ws.get("cardOrder"))
+                .and_then(|v| v.as_array())
+            {
+                let items: Vec<String> = arr
+                    .iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect();
+                if !items.is_empty() {
+                    prefs.card_order = normalize_card_order_lossy(&items);
+                }
+            }
+            if let Some(obj) = ws
+                .get("collapsed_groups")
+                .or_else(|| ws.get("collapsedGroups"))
+                .and_then(|v| v.as_object())
+            {
+                let mut map = BTreeMap::new();
+                for (k, v) in obj {
+                    if let Some(b) = v.as_bool() {
+                        map.insert(k.clone(), b);
+                    }
+                }
+                prefs.collapsed_groups = sanitize_collapsed_groups(&map);
+            }
+        }
+        let _ = self.save_workspace_prefs(&prefs);
+        Ok(prefs)
+    }
+
+    pub fn save_workspace_prefs(&self, prefs: &WorkspacePrefs) -> Result<(), StoreError> {
+        let clean_name = sanitize_user_name(&prefs.user_name);
+        let clean_order = normalize_card_order_lossy(&prefs.card_order);
+        let clean_groups = sanitize_collapsed_groups(&prefs.collapsed_groups);
+        let order_json = serde_json::to_string(&clean_order)
+            .map_err(|e| StoreError::Validation(e.to_string()))?;
+        let groups_json = serde_json::to_string(&clean_groups)
+            .map_err(|e| StoreError::Validation(e.to_string()))?;
+        let (ww, wh, wx, wy) = match prefs.window_geometry.as_ref() {
+            Some(g) => {
+                let c = WindowGeometry::clamp_valid(g.width, g.height, g.x, g.y);
+                (
+                    Some(c.width as i64),
+                    Some(c.height as i64),
+                    c.x.map(|v| v as i64),
+                    c.y.map(|v| v as i64),
+                )
+            }
+            None => (None, None, None, None),
+        };
+        let ts = if prefs.updated_ts_ms > 0 {
+            prefs.updated_ts_ms
+        } else {
+            now_unix_ms()
+        };
+        self.conn.execute(
+            "INSERT INTO workspace_prefs
+             (id, user_name, card_order_json, collapsed_groups_json,
+              window_width, window_height, window_x, window_y, updated_ts_ms)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET
+                user_name = excluded.user_name,
+                card_order_json = excluded.card_order_json,
+                collapsed_groups_json = excluded.collapsed_groups_json,
+                window_width = COALESCE(excluded.window_width, workspace_prefs.window_width),
+                window_height = COALESCE(excluded.window_height, workspace_prefs.window_height),
+                window_x = COALESCE(excluded.window_x, workspace_prefs.window_x),
+                window_y = COALESCE(excluded.window_y, workspace_prefs.window_y),
+                updated_ts_ms = excluded.updated_ts_ms",
+            params![clean_name, order_json, groups_json, ww, wh, wx, wy, ts],
+        )?;
+        Ok(())
+    }
+
+    pub fn patch_workspace_prefs(
+        &self,
+        patch: &WorkspacePrefsPatch,
+    ) -> Result<WorkspacePrefs, StoreError> {
+        let mut cur = self.load_workspace_prefs()?;
+        if let Some(ref name) = patch.user_name {
+            cur.user_name = sanitize_user_name(name);
+        }
+        if patch.reset_card_order == Some(true) {
+            cur.card_order = default_card_order_vec();
+        } else if let Some(ref order) = patch.card_order {
+            cur.card_order = validate_card_order(order)?;
+        }
+        if let Some(ref groups) = patch.collapsed_groups {
+            let clean = sanitize_collapsed_groups(groups);
+            if patch.replace_collapsed_groups == Some(true) {
+                cur.collapsed_groups = clean;
+            } else {
+                for (k, v) in clean {
+                    cur.collapsed_groups.insert(k, v);
+                }
+                if cur.collapsed_groups.len() > 256 {
+                    cur.collapsed_groups = sanitize_collapsed_groups(&cur.collapsed_groups);
+                }
+            }
+        }
+        if let Some(ref geom) = patch.window_geometry {
+            cur.window_geometry = Some(WindowGeometry::clamp_valid(
+                geom.width,
+                geom.height,
+                geom.x,
+                geom.y,
+            ));
+        }
+        cur.updated_ts_ms = now_unix_ms();
+        self.save_workspace_prefs(&cur)?;
+        Ok(cur)
+    }
+
+    pub fn save_window_geometry(&self, geom: &WindowGeometry) -> Result<(), StoreError> {
+        let clamped = WindowGeometry::clamp_valid(geom.width, geom.height, geom.x, geom.y);
+        let mut cur = self.load_workspace_prefs()?;
+        cur.window_geometry = Some(clamped);
+        cur.updated_ts_ms = now_unix_ms();
+        self.save_workspace_prefs(&cur)
+    }
+
+    pub fn load_window_geometry(&self) -> Result<Option<WindowGeometry>, StoreError> {
+        Ok(self.load_workspace_prefs()?.window_geometry)
+    }
+
+    // -------------------------------------------------------------------------
+    // Full-Lifecycle Notification Center (`notifications` table) & Reconciler
+    // -------------------------------------------------------------------------
+
+    fn query_notification_by_key(
+        &self,
+        dedup_key: &str,
+    ) -> Result<Option<NotificationRecord>, StoreError> {
+        let key = normalize_dedup_key(dedup_key);
+        let rec = self
+            .conn
+            .query_row(
+                "SELECT id, dedup_key, category, severity, title, body, target_view, target_card,
+                        is_read, is_dismissed, is_resolved, occurrences,
+                        created_ts_ms, updated_ts_ms, resolved_ts_ms
+                 FROM notifications WHERE dedup_key = ?1",
+                params![key],
+                |r| {
+                    Ok(notifications::build_notification_record(
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get::<_, i64>(8)? != 0,
+                        r.get::<_, i64>(9)? != 0,
+                        r.get::<_, i64>(10)? != 0,
+                        r.get(11)?,
+                        r.get(12)?,
+                        r.get(13)?,
+                        r.get(14)?,
+                    ))
+                },
+            )
+            .optional()?;
+        Ok(rec)
+    }
+
+    pub fn upsert_notification(
+        &self,
+        req: &NotificationUpsert<'_>,
+    ) -> Result<NotificationRecord, StoreError> {
+        let key = normalize_dedup_key(req.dedup_key);
+        if key.is_empty() {
+            return Err(StoreError::Validation(
+                "Notification dedup key cannot be empty.".to_string(),
+            ));
+        }
+        let category = normalize_category(req.category);
+        let severity = normalize_severity(req.severity);
+        let title = clean_notification_copy(req.title);
+        let body = clean_notification_copy(req.body);
+        let target_view = if req.target_view.trim().eq_ignore_ascii_case("settings") {
+            "settings"
+        } else {
+            "overview"
+        };
+        let target_card = req.target_card.trim().to_ascii_lowercase();
+        let ts = if req.now_ms > 0 {
+            req.now_ms
+        } else {
+            now_unix_ms()
+        };
+        let resolved_int = if req.resolved { 1_i64 } else { 0_i64 };
+        let resolved_ts: Option<i64> = if req.resolved { Some(ts) } else { None };
+
+        if let Some(existing) = self.query_notification_by_key(&key)? {
+            let next_occ = if req.increment_occurrence {
+                existing.occurrences.saturating_add(1)
+            } else {
+                existing.occurrences.max(1)
+            };
+            let next_read = if req.reopen_unread {
+                0_i64
+            } else if existing.is_read {
+                1_i64
+            } else {
+                0_i64
+            };
+            let next_dismissed = if req.reopen_unread {
+                0_i64
+            } else if existing.is_dismissed {
+                1_i64
+            } else {
+                0_i64
+            };
+            self.conn.execute(
+                "UPDATE notifications
+                 SET category = ?1,
+                     severity = ?2,
+                     title = ?3,
+                     body = ?4,
+                     target_view = ?5,
+                     target_card = ?6,
+                     is_read = ?7,
+                     is_dismissed = ?8,
+                     is_resolved = ?9,
+                     occurrences = ?10,
+                     updated_ts_ms = ?11,
+                     resolved_ts_ms = ?12
+                 WHERE dedup_key = ?13",
+                params![
+                    category,
+                    severity,
+                    title,
+                    body,
+                    target_view,
+                    target_card,
+                    next_read,
+                    next_dismissed,
+                    resolved_int,
+                    next_occ,
+                    ts,
+                    resolved_ts,
+                    key
+                ],
+            )?;
+        } else {
+            self.conn.execute(
+                "INSERT INTO notifications
+                 (dedup_key, category, severity, title, body, target_view, target_card,
+                  is_read, is_dismissed, is_resolved, occurrences, created_ts_ms, updated_ts_ms, resolved_ts_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, 0, ?8, 1, ?9, ?9, ?10)",
+                params![
+                    key,
+                    category,
+                    severity,
+                    title,
+                    body,
+                    target_view,
+                    target_card,
+                    resolved_int,
+                    ts,
+                    resolved_ts
+                ],
+            )?;
+        }
+
+        self.query_notification_by_key(&key)?
+            .ok_or_else(|| StoreError::NotFound(format!("notification {key}")))
+    }
+
+    /// Resolves an existing notification in-place when an internal pipeline resolves a condition.
+    pub fn resolve_notification(
+        &self,
+        dedup_key: &str,
+        severity: &str,
+        title: &str,
+        body: &str,
+        mark_read: bool,
+        now_ms: i64,
+    ) -> Result<Option<NotificationRecord>, StoreError> {
+        let key = normalize_dedup_key(dedup_key);
+        let Some(existing) = self.query_notification_by_key(&key)? else {
+            return Ok(None);
+        };
+        let ts = if now_ms > 0 { now_ms } else { now_unix_ms() };
+        let clean_sev = normalize_severity(severity);
+        let clean_title = if title.trim().is_empty() {
+            existing.title.clone()
+        } else {
+            clean_notification_copy(title)
+        };
+        let clean_body = if body.trim().is_empty() {
+            existing.body.clone()
+        } else {
+            clean_notification_copy(body)
+        };
+        let next_read = if mark_read || existing.is_read {
+            1_i64
+        } else {
+            0_i64
+        };
+        self.conn.execute(
+            "UPDATE notifications
+             SET severity = ?1,
+                 title = ?2,
+                 body = ?3,
+                 is_read = ?4,
+                 is_resolved = 1,
+                 updated_ts_ms = ?5,
+                 resolved_ts_ms = ?5
+             WHERE dedup_key = ?6",
+            params![clean_sev, clean_title, clean_body, next_read, ts, key],
+        )?;
+        self.query_notification_by_key(&key)
+    }
+
+    pub fn list_notifications(
+        &self,
+        include_dismissed: bool,
+        limit: usize,
+    ) -> Result<Vec<NotificationRecord>, StoreError> {
+        let lim = limit.clamp(1, 200) as i64;
+        let sql = if include_dismissed {
+            "SELECT id, dedup_key, category, severity, title, body, target_view, target_card,
+                    is_read, is_dismissed, is_resolved, occurrences,
+                    created_ts_ms, updated_ts_ms, resolved_ts_ms
+             FROM notifications
+             ORDER BY updated_ts_ms DESC, id DESC LIMIT ?1"
+        } else {
+            "SELECT id, dedup_key, category, severity, title, body, target_view, target_card,
+                    is_read, is_dismissed, is_resolved, occurrences,
+                    created_ts_ms, updated_ts_ms, resolved_ts_ms
+             FROM notifications
+             WHERE is_dismissed = 0
+             ORDER BY updated_ts_ms DESC, id DESC LIMIT ?1"
+        };
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map(params![lim], |r| {
+            Ok(notifications::build_notification_record(
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get::<_, i64>(8)? != 0,
+                r.get::<_, i64>(9)? != 0,
+                r.get::<_, i64>(10)? != 0,
+                r.get(11)?,
+                r.get(12)?,
+                r.get(13)?,
+                r.get(14)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn unread_notifications_count(&self) -> Result<usize, StoreError> {
+        let cnt: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM notifications WHERE is_dismissed = 0 AND is_read = 0",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(cnt.max(0) as usize)
+    }
+
+    pub fn apply_notification_action(
+        &mut self,
+        action: &NotificationAction,
+        now_ms: i64,
+    ) -> Result<usize, StoreError> {
+        let ts = if now_ms > 0 { now_ms } else { now_unix_ms() };
+        let changed = match action {
+            NotificationAction::MarkRead { id, dedup_key } => {
+                if let Some(nid) = id {
+                    self.conn.execute(
+                        "UPDATE notifications SET is_read = 1 WHERE id = ?1",
+                        params![nid],
+                    )?
+                } else if let Some(ref k) = dedup_key {
+                    self.conn.execute(
+                        "UPDATE notifications SET is_read = 1 WHERE dedup_key = ?1",
+                        params![normalize_dedup_key(k)],
+                    )?
+                } else {
+                    0
+                }
+            }
+            NotificationAction::MarkAllRead => {
+                self.conn.execute(
+                    "UPDATE notifications SET is_read = 1 WHERE is_dismissed = 0 AND is_read = 0",
+                    [],
+                )?
+            }
+            NotificationAction::Dismiss { id, dedup_key } => {
+                if let Some(nid) = id {
+                    self.conn.execute(
+                        "UPDATE notifications SET is_dismissed = 1, is_read = 1 WHERE id = ?1",
+                        params![nid],
+                    )?
+                } else if let Some(ref k) = dedup_key {
+                    self.conn.execute(
+                        "UPDATE notifications SET is_dismissed = 1, is_read = 1 WHERE dedup_key = ?1",
+                        params![normalize_dedup_key(k)],
+                    )?
+                } else {
+                    0
+                }
+            }
+            NotificationAction::ClearAll => {
+                self.conn.execute(
+                    "UPDATE notifications SET is_dismissed = 1, is_read = 1 WHERE is_dismissed = 0",
+                    [],
+                )?
+            }
+            NotificationAction::Resolve { id, dedup_key } => {
+                if let Some(nid) = id {
+                    self.conn.execute(
+                        "UPDATE notifications SET is_resolved = 1, is_read = 1, resolved_ts_ms = ?1, updated_ts_ms = ?1 WHERE id = ?2",
+                        params![ts, nid],
+                    )?
+                } else if let Some(ref k) = dedup_key {
+                    self.conn.execute(
+                        "UPDATE notifications SET is_resolved = 1, is_read = 1, resolved_ts_ms = ?1, updated_ts_ms = ?1 WHERE dedup_key = ?2",
+                        params![ts, normalize_dedup_key(k)],
+                    )?
+                } else {
+                    0
+                }
+            }
+        };
+        Ok(changed)
+    }
+
+    /// Deterministic startup notification reconciler:
+    /// 1. Deduplicates/normalizes any legacy rows (case/whitespace `dedup_key` collisions & copy hygiene).
+    /// 2. Synchronizes `balance_flow:<id>` notifications with `balance_flows` status in `era`.
+    /// 3. Synchronizes `binance_connection` and `engine_pause_state` so Notification Center never
+    ///    contradicts live vault or engine state.
+    pub fn reconcile_notifications_on_startup(
+        &mut self,
+        era: &str,
+        api_key_connected: bool,
+        venue_label: &str,
+        paused: bool,
+        now_ms: i64,
+    ) -> Result<usize, StoreError> {
+        let ts = if now_ms > 0 { now_ms } else { now_unix_ms() };
+        let mut adjustments = 0usize;
+
+        // 1. Clean and merge any legacy duplicate `dedup_key` variants or dirty copy.
+        let existing_all = self.list_notifications(true, 200)?;
+        let mut by_norm_key: BTreeMap<String, Vec<NotificationRecord>> = BTreeMap::new();
+        for row in existing_all {
+            by_norm_key
+                .entry(normalize_dedup_key(&row.dedup_key))
+                .or_default()
+                .push(row);
+        }
+        {
+            let tx = self.conn.transaction()?;
+            for (norm_key, mut group) in by_norm_key {
+                if norm_key.is_empty() {
+                    for g in group {
+                        tx.execute("DELETE FROM notifications WHERE id = ?1", params![g.id])?;
+                        adjustments += 1;
+                    }
+                    continue;
+                }
+                group.sort_by(|a, b| b.updated_ts_ms.cmp(&a.updated_ts_ms).then_with(|| b.id.cmp(&a.id)));
+                let keeper = &group[0];
+                let total_occ: i64 = group.iter().map(|g| g.occurrences.max(1)).sum();
+                let clean_t = clean_notification_copy(&keeper.title);
+                let clean_b = clean_notification_copy(&keeper.body);
+                if group.len() > 1 {
+                    for dup in &group[1..] {
+                        tx.execute("DELETE FROM notifications WHERE id = ?1", params![dup.id])?;
+                        adjustments += 1;
+                    }
+                }
+                if keeper.dedup_key != norm_key
+                    || keeper.occurrences != total_occ
+                    || keeper.title != clean_t
+                    || keeper.body != clean_b
+                {
+                    tx.execute(
+                        "UPDATE notifications
+                         SET dedup_key = ?1, occurrences = ?2, title = ?3, body = ?4
+                         WHERE id = ?5",
+                        params![norm_key, total_occ, clean_t, clean_b, keeper.id],
+                    )?;
+                    adjustments += 1;
+                }
+            }
+            tx.commit()?;
+        }
+
+        // 2. Reconcile `balance_flows` for current `era`.
+        let flows = self.list_balance_flows(era)?;
+        for flow in flows {
+            let dkey = format!("balance_flow:{}", flow.flow_id);
+            match flow.status {
+                FlowStatus::Quarantined => {
+                    if self.query_notification_by_key(&dkey)?.is_none() {
+                        let amt = format_micro_usd(flow.delta_micro.abs());
+                        let dir = if flow.delta_micro >= 0 {
+                            "inflow"
+                        } else {
+                            "outflow"
+                        };
+                        self.upsert_notification(&NotificationUpsert {
+                            dedup_key: &dkey,
+                            category: "accounting",
+                            severity: "warning",
+                            title: "Balance change awaiting confirmation",
+                            body: &format!(
+                                "Unmatched {amt} {dir} isolated safely from trading profit. Confirm classification in Statements."
+                            ),
+                            target_view: "overview",
+                            target_card: "statements",
+                            resolved: false,
+                            increment_occurrence: false,
+                            reopen_unread: false,
+                            now_ms: flow.ts_ms.max(1),
+                        })?;
+                        adjustments += 1;
+                    }
+                }
+                FlowStatus::Confirmed | FlowStatus::Adjusted => {
+                    if let Some(existing) = self.query_notification_by_key(&dkey)? {
+                        if !existing.is_resolved {
+                            self.resolve_notification(
+                                &dkey,
+                                "success",
+                                "Balance change classified",
+                                "Capital accounting reconciled cleanly with trading profit isolated.",
+                                true,
+                                flow.resolved_ts_ms.unwrap_or(ts),
+                            )?;
+                            adjustments += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Reconcile `binance_connection` if stale state contradicts current vault status.
+        if let Some(conn_notif) = self.query_notification_by_key("binance_connection")? {
+            if api_key_connected && !conn_notif.is_resolved {
+                self.resolve_notification(
+                    "binance_connection",
+                    "success",
+                    &format!("Binance {venue_label} connected"),
+                    "Spot permissions verified with withdrawals disabled.",
+                    false,
+                    ts,
+                )?;
+                adjustments += 1;
+            } else if !api_key_connected && conn_notif.is_resolved && conn_notif.severity == "success" {
+                self.upsert_notification(&NotificationUpsert {
+                    dedup_key: "binance_connection",
+                    category: "exchange",
+                    severity: "info",
+                    title: "Exchange key disconnected",
+                    body: "Execution is paused while passive market observation continues.",
+                    target_view: "settings",
+                    target_card: "",
+                    resolved: true,
+                    increment_occurrence: false,
+                    reopen_unread: false,
+                    now_ms: ts,
+                })?;
+                adjustments += 1;
+            }
+        }
+
+        // 4. Reconcile `engine_pause_state` if present.
+        if let Some(eng_notif) = self.query_notification_by_key("engine_pause_state")? {
+            let expected_title = if paused {
+                "Spot execution paused"
+            } else {
+                "Spot execution active"
+            };
+            if !eng_notif.is_resolved || eng_notif.title != expected_title {
+                self.resolve_notification(
+                    "engine_pause_state",
+                    if paused { "info" } else { "success" },
+                    expected_title,
+                    if paused {
+                        "No orders will be sent. Live prices and passive observation remain active."
+                    } else {
+                        "Calibrated 1x Halal Spot protection and reserve limits are active."
+                    },
+                    true,
+                    ts,
+                )?;
+                adjustments += 1;
+            }
+        }
+
+        Ok(adjustments)
+    }
+
+    /// Losslessly migrates any pre-upgrade desktop `era = 'testnet'` records and KV entries
+    /// into canonical `era = 'paper'`, preserving strict `"live"` vs `"paper"` era isolation.
+    pub fn normalize_paper_era(&mut self) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        for table in [
+            "journal_log",
+            "weight_updates_log",
+            "ledger_fills",
+            "closed_trades",
+            "balance_flows",
+            "equity_curve",
+            "monthly_statements",
+            "zakat_hawl_state",
+            "purification_ledger",
+            "decision_cycles_log",
+        ] {
+            tx.execute(
+                &format!("UPDATE OR IGNORE {table} SET era = 'paper' WHERE era = 'testnet'"),
+                [],
+            )?;
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE era = 'testnet'"),
+                [],
+            )?;
+        }
+
+        for prefix in [
+            "accounting",
+            "holdings",
+            "calibration",
+            "trade_cursors",
+            "holding_baseline_px",
+        ] {
+            let old_key = format!("{prefix}:testnet");
+            let new_key = format!("{prefix}:paper");
+            let old_val: Option<(String, i64)> = tx
+                .query_row(
+                    "SELECT value_json, updated_ts_ms FROM workspace_kv WHERE key = ?1",
+                    params![old_key],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if let Some((val_json, upd_ms)) = old_val {
+                let has_new: Option<i64> = tx
+                    .query_row(
+                        "SELECT updated_ts_ms FROM workspace_kv WHERE key = ?1",
+                        params![new_key],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if has_new.is_none() {
+                    tx.execute(
+                        "INSERT INTO workspace_kv (key, value_json, updated_ts_ms) VALUES (?1, ?2, ?3)",
+                        params![new_key, val_json, upd_ms],
+                    )?;
+                }
+                tx.execute("DELETE FROM workspace_kv WHERE key = ?1", params![old_key])?;
+            }
+        }
+
+        tx.commit()?;
+        Ok(())
+    }
+
+    // -------------------------------------------------------------------------
+    // Old History Cache (`1d` / `4h` multi-week klines) & 10-Minute Decision Log
+    // -------------------------------------------------------------------------
+
+    pub fn save_historical_bars(
+        &self,
+        symbol: &str,
+        interval: &str,
+        fetched_ts_ms: i64,
+        bars: &[sbta_aras::Bar],
+    ) -> Result<(), StoreError> {
+        let sym = symbol.trim().to_ascii_uppercase();
+        let iv = interval.trim().to_ascii_lowercase();
+        let bars_json =
+            serde_json::to_string(bars).map_err(|e| StoreError::Validation(e.to_string()))?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO historical_bars_cache
+             (symbol, interval, fetched_ts_ms, bars_json)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![sym, iv, fetched_ts_ms, bars_json],
+        )?;
+        Ok(())
+    }
+
+    pub fn load_historical_bars(
+        &self,
+        symbol: &str,
+        interval: &str,
+    ) -> Result<Option<(i64, Vec<sbta_aras::Bar>)>, StoreError> {
+        let sym = symbol.trim().to_ascii_uppercase();
+        let iv = interval.trim().to_ascii_lowercase();
+        let row: Option<(i64, String)> = self
+            .conn
+            .query_row(
+                "SELECT fetched_ts_ms, bars_json FROM historical_bars_cache
+                 WHERE symbol = ?1 AND interval = ?2",
+                params![sym, iv],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match row {
+            Some((ts, raw)) => {
+                let bars: Vec<sbta_aras::Bar> = serde_json::from_str(&raw)
+                    .map_err(|e| StoreError::Validation(e.to_string()))?;
+                Ok(Some((ts, bars)))
+            }
+            None => Ok(None),
+        }
+    }
+
+    pub fn load_all_historical_bars(
+        &self,
+        interval: &str,
+    ) -> Result<BTreeMap<String, (i64, Vec<sbta_aras::Bar>)>, StoreError> {
+        let iv = interval.trim().to_ascii_lowercase();
+        let mut stmt = self.conn.prepare(
+            "SELECT symbol, fetched_ts_ms, bars_json
+             FROM historical_bars_cache WHERE interval = ?1",
+        )?;
+        let rows = stmt.query_map(params![iv], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut out = BTreeMap::new();
+        for item in rows {
+            let (sym, ts, raw) = item?;
+            if let Ok(bars) = serde_json::from_str::<Vec<sbta_aras::Bar>>(&raw) {
+                out.insert(sym, (ts, bars));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_decision_cycle(&self, row: &DecisionCycleRow) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO decision_cycles_log
+             (era, cycle_id, decided_ts_ms, portfolio_decision,
+              old_history_summary, full_market_summary, current_situation_summary, payload_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                row.era,
+                row.cycle_id as i64,
+                row.decided_ts_ms,
+                row.portfolio_decision,
+                clean_notification_copy(&row.old_history_summary),
+                clean_notification_copy(&row.full_market_summary),
+                clean_notification_copy(&row.current_situation_summary),
+                row.payload_json
+            ],
+        )?;
+        let _ = self.conn.execute(
+            "DELETE FROM decision_cycles_log
+              WHERE era = ?1
+                AND cycle_id NOT IN (
+                    SELECT cycle_id FROM decision_cycles_log
+                    WHERE era = ?1
+                    ORDER BY decided_ts_ms DESC, cycle_id DESC
+                    LIMIT 144
+                )",
+            params![row.era],
+        );
+        Ok(())
+    }
+
+    pub fn latest_decision_cycle(&self, era: &str) -> Result<Option<DecisionCycleRow>, StoreError> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT era, cycle_id, decided_ts_ms, portfolio_decision,
+                        old_history_summary, full_market_summary, current_situation_summary, payload_json
+                 FROM decision_cycles_log
+                 WHERE era = ?1
+                 ORDER BY decided_ts_ms DESC, cycle_id DESC
+                 LIMIT 1",
+                params![era],
+                |r| {
+                    Ok(DecisionCycleRow {
+                        era: r.get(0)?,
+                        cycle_id: r.get::<_, i64>(1)?.max(0) as u64,
+                        decided_ts_ms: r.get(2)?,
+                        portfolio_decision: r.get(3)?,
+                        old_history_summary: r.get(4)?,
+                        full_market_summary: r.get(5)?,
+                        current_situation_summary: r.get(6)?,
+                        payload_json: r.get(7)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn list_decision_cycles(
+        &self,
+        era: &str,
+        limit: usize,
+    ) -> Result<Vec<DecisionCycleRow>, StoreError> {
+        let lim = limit.clamp(1, 200) as i64;
+        let mut stmt = self.conn.prepare(
+            "SELECT era, cycle_id, decided_ts_ms, portfolio_decision,
+                    old_history_summary, full_market_summary, current_situation_summary, payload_json
+             FROM decision_cycles_log
+             WHERE era = ?1
+             ORDER BY decided_ts_ms DESC, cycle_id DESC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![era, lim], |r| {
+            Ok(DecisionCycleRow {
+                era: r.get(0)?,
+                cycle_id: r.get::<_, i64>(1)?.max(0) as u64,
+                decided_ts_ms: r.get(2)?,
+                portfolio_decision: r.get(3)?,
+                old_history_summary: r.get(4)?,
+                full_market_summary: r.get(5)?,
+                current_situation_summary: r.get(6)?,
+                payload_json: r.get(7)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
     }
 }
 
@@ -1167,5 +2166,243 @@ mod tests {
             .expect("exists");
         assert_eq!(stmt.outflow_micro, -250_000_000);
         assert_eq!(stmt.net_pnl_micro, 280_000_000);
+    }
+
+    #[test]
+    fn workspace_prefs_and_full_notification_lifecycle_dedup_and_reconcile() {
+        let mut store = SqliteStore::open_in_memory().expect("mem db");
+
+        // 1. WorkspacePrefs default + patch + persistence + window geometry (360px mobile width).
+        let def = store.load_workspace_prefs().expect("default prefs");
+        assert_eq!(def.user_name, "");
+        assert_eq!(def.card_order.len(), 8);
+        assert_eq!(def.card_order[0], "portfolio");
+
+        let mut groups = BTreeMap::new();
+        groups.insert("activity.older".to_string(), true);
+        let patched = store
+            .patch_workspace_prefs(&WorkspacePrefsPatch {
+                user_name: Some("  Tariq  ".to_string()),
+                card_order: Some(vec![
+                    "activity".to_string(),
+                    "portfolio".to_string(),
+                    "holdings".to_string(),
+                    "coins".to_string(),
+                    "learning".to_string(),
+                    "trades".to_string(),
+                    "statements".to_string(),
+                    "zakat".to_string(),
+                ]),
+                reset_card_order: None,
+                collapsed_groups: Some(groups),
+                replace_collapsed_groups: None,
+                window_geometry: Some(WindowGeometry {
+                    width: 360,
+                    height: 740,
+                    x: Some(120),
+                    y: Some(80),
+                }),
+            })
+            .expect("patch prefs");
+        assert_eq!(patched.user_name, "Tariq");
+        assert_eq!(patched.card_order[0], "activity");
+        assert_eq!(patched.collapsed_groups.get("activity.older"), Some(&true));
+        assert_eq!(
+            store
+                .load_window_geometry()
+                .expect("load geom")
+                .expect("geom present")
+                .width,
+            360
+        );
+
+        // 2. Notification dedup_key upserts in-place and increments occurrences rather than duplicating.
+        let n1 = store
+            .upsert_notification(&NotificationUpsert {
+                dedup_key: "aras_calibration",
+                category: "calibration",
+                severity: "info",
+                title: "Initializing Aras Core",
+                body: "Checking clock alignment and market history.",
+                target_view: "overview",
+                target_card: "activity",
+                resolved: false,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms: 1_000,
+            })
+            .expect("insert n1");
+        assert_eq!(n1.occurrences, 1);
+        assert!(!n1.is_read);
+        assert!(!n1.is_resolved);
+
+        // Intra-run progress update does NOT inflate occurrences; completion resolves in-place.
+        let n1_stage = store
+            .upsert_notification(&NotificationUpsert {
+                dedup_key: "aras_calibration",
+                category: "calibration",
+                severity: "success",
+                title: "Aras Core Ready",
+                body: "Calibrated across 9 Halal Spot streams.",
+                target_view: "overview",
+                target_card: "activity",
+                resolved: true,
+                increment_occurrence: false,
+                reopen_unread: false,
+                now_ms: 1_500,
+            })
+            .expect("stage update");
+        assert_eq!(n1_stage.id, n1.id);
+        assert_eq!(n1_stage.occurrences, 1);
+        assert!(n1_stage.is_resolved);
+
+        // Second calibration run increments occurrences in-place on the exact same row!
+        let n2 = store
+            .upsert_notification(&NotificationUpsert {
+                dedup_key: "ARAS_CALIBRATION",
+                category: "calibration",
+                severity: "info",
+                title: "Recalibrating Aras Core",
+                body: "Refreshing market feeds.",
+                target_view: "overview",
+                target_card: "learning",
+                resolved: false,
+                increment_occurrence: true,
+                reopen_unread: true,
+                now_ms: 2_000,
+            })
+            .expect("second run");
+        assert_eq!(n2.id, n1.id);
+        assert_eq!(n2.occurrences, 2);
+        assert_eq!(store.list_notifications(false, 50).expect("list").len(), 1);
+        assert_eq!(store.unread_notifications_count().expect("unread"), 1);
+
+        // 3. Startup reconciler links quarantined balance flows and auto-resolves once classified.
+        store
+            .upsert_balance_flow(&BalanceFlowRecord {
+                flow_id: "flw_q1".to_string(),
+                era: "paper".to_string(),
+                ts_ms: 2_500,
+                delta_micro: -125_000_000,
+                tier: 3,
+                status: FlowStatus::Quarantined,
+                classification: FlowClassification::Unmatched,
+                external_ref: None,
+                note: "Needs confirmation".to_string(),
+                resolved_ts_ms: None,
+            })
+            .expect("upsert q flow");
+        store
+            .reconcile_notifications_on_startup("paper", false, "Spot Testnet", true, 3_000)
+            .expect("reconcile 1");
+        assert_eq!(store.list_notifications(false, 50).expect("list").len(), 2);
+        assert_eq!(store.unread_notifications_count().expect("unread"), 2);
+
+        // Resolve the flow -> startup/pipeline reconciler auto-resolves & marks read the flow alert!
+        store
+            .resolve_balance_flow("paper", "flw_q1", FlowClassification::PersonalTransfer, 3_500)
+            .expect("resolve flow");
+        store
+            .reconcile_notifications_on_startup("paper", false, "Spot Testnet", true, 3_600)
+            .expect("reconcile 2");
+        let list_after_resolve = store.list_notifications(false, 50).expect("list");
+        let flow_notif = list_after_resolve
+            .iter()
+            .find(|n| n.dedup_key == "balance_flow:flw_q1")
+            .expect("flow notif");
+        assert!(flow_notif.is_resolved);
+        assert!(flow_notif.is_read);
+        assert_eq!(store.unread_notifications_count().expect("unread"), 1);
+
+        // 4. Mark all read -> unread becomes 0; Dismiss -> leaves active list; ClearAll -> empties active list.
+        store
+            .apply_notification_action(&NotificationAction::MarkAllRead, 4_000)
+            .expect("mark all read");
+        assert_eq!(store.unread_notifications_count().expect("unread"), 0);
+
+        store
+            .apply_notification_action(
+                &NotificationAction::Dismiss {
+                    id: Some(n1.id),
+                    dedup_key: None,
+                },
+                4_500,
+            )
+            .expect("dismiss one");
+        assert_eq!(store.list_notifications(false, 50).expect("list").len(), 1);
+
+        store
+            .apply_notification_action(&NotificationAction::ClearAll, 5_000)
+            .expect("clear all");
+        assert_eq!(store.list_notifications(false, 50).expect("list").len(), 0);
+    }
+
+    #[test]
+    fn historical_bars_cache_and_decision_cycles_log_roundtrip_with_era_isolation() {
+        let store = SqliteStore::open_in_memory().expect("mem db");
+
+        let daily_bars: Vec<Bar> = (0..90)
+            .map(|i| Bar {
+                open_time_ms: 1_700_000_000_000 + i * 86_400_000,
+                close_time_ms: 1_700_000_000_000 + (i + 1) * 86_400_000 - 1,
+                open: 90_000.0 + (i as f64) * 50.0,
+                high: 90_500.0 + (i as f64) * 50.0,
+                low: 89_500.0 + (i as f64) * 50.0,
+                close: 90_200.0 + (i as f64) * 50.0,
+                volume: 1_200.0 + (i as f64),
+            })
+            .collect();
+        store
+            .save_historical_bars("BTC", "1d", 1_798_700_000_000, &daily_bars)
+            .expect("save 1d bars");
+        let (fetched_ts, loaded_1d) = store
+            .load_historical_bars("BTC", "1d")
+            .expect("load 1d")
+            .expect("present");
+        assert_eq!(loaded_1d.len(), 90);
+        assert_eq!(fetched_ts, 1_798_700_000_000);
+        let all_1d = store.load_all_historical_bars("1d").expect("load all 1d");
+        assert_eq!(all_1d.get("BTC").map(|(_, b)| b.len()), Some(90));
+
+        // Era isolation between "paper" and "live" 10-minute decision cycles.
+        store
+            .upsert_decision_cycle(&DecisionCycleRow {
+                era: "paper".to_string(),
+                cycle_id: 1,
+                decided_ts_ms: 1_798_732_800_000,
+                portfolio_decision: "HOLD".to_string(),
+                old_history_summary: "90-day Spot history loaded across 9 Halal coins.".to_string(),
+                full_market_summary: "Balanced Spot breadth across approved Halal pairs.".to_string(),
+                current_situation_summary: "Holding cash reserve until readiness threshold clears.".to_string(),
+                payload_json: r#"{"cycle_id":1,"portfolio_decision":"HOLD"}"#.to_string(),
+            })
+            .expect("upsert paper cycle");
+        store
+            .upsert_decision_cycle(&DecisionCycleRow {
+                era: "live".to_string(),
+                cycle_id: 1,
+                decided_ts_ms: 1_798_732_900_000,
+                portfolio_decision: "BUY".to_string(),
+                old_history_summary: "90-day Spot history loaded across 9 Halal coins.".to_string(),
+                full_market_summary: "Broad Spot strength across approved Halal pairs.".to_string(),
+                current_situation_summary: "Entry signal active on BTC within single-coin cap.".to_string(),
+                payload_json: r#"{"cycle_id":1,"portfolio_decision":"BUY"}"#.to_string(),
+            })
+            .expect("upsert live cycle");
+
+        let latest_paper = store
+            .latest_decision_cycle("paper")
+            .expect("latest paper")
+            .expect("paper present");
+        let latest_live = store
+            .latest_decision_cycle("live")
+            .expect("latest live")
+            .expect("live present");
+        assert_eq!(latest_paper.portfolio_decision, "HOLD");
+        assert_eq!(latest_live.portfolio_decision, "BUY");
+        assert_eq!(
+            store.list_decision_cycles("paper", 10).expect("list").len(),
+            1
+        );
     }
 }

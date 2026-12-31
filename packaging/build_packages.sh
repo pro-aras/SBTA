@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pure Rust + Bash packaging pipeline for SBTA v4.1.0.
+# Pure Rust + Bash packaging pipeline for SBTA v4.2.0.
 # Modes:
 #   ./packaging/build_packages.sh                       # Build local Linux .deb, .tar.gz, .zip
 #   ./packaging/build_packages.sh --install-local       # Also install into ~/.local/bin
@@ -95,10 +95,10 @@ sign_release_dir() {
   "version": "${VERSION}",
   "published_at_iso": "${now_iso}",
   "notes": [
-    "Responsive desktop layout across every window width in Light, Dark, and Auto modes with zero card clipping or overlap",
-    "Direct Binance Spot Testnet and Official Live API key setup with live initial calibration, real Spot wallet balance sync, and automatic import of saved records from previous SBTA installs",
-    "Authoritative Pause and Activate controls with live confirmation safeguards while keeping real-time prices and passive market observation active",
-    "Fixed Software Updates so installed releases report Up to date cleanly without offering duplicate downloads"
+    "Ten-minute portfolio decision engine across all nine approved Halal Spot coins with thirty-day and ninety-day market history, full market breadth, live order flow, and continuous protective floor checks",
+    "Single-step Binance API key connection with automatic practice and live account verification, strict withdrawal-disabled protection, and isolated accounting records",
+    "Persistent Notification Center, live startup and manual calibration progress, Hijri and Gregorian calendar sync, personalized greeting, and drag-and-drop card layout down to mobile widths",
+    "Enhanced Windows installer compatibility for standard user accounts and verified duplicate-order protection on delayed exchange responses"
   ],
   "artifacts": [${arts}
   ]

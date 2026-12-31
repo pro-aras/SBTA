@@ -1626,6 +1626,162 @@ impl ContinuousFlowCore {
         }
         true
     }
+
+    /// Re-verifies online normalizer stability, cortical readout bounds, covariance positive
+    /// semi-definiteness, zero-drift atlas anchors, and probability calibrator covariance
+    /// WITHOUT wiping learned weights, KDA streams, or regime atoms.
+    ///
+    /// When `allow_repair == false` (e.g. `FrozenPlasticity`), mutates ZERO state (`0`-bit hash drift).
+    /// Returns `(healthy_norm_channels, repaired_norm_channels, calibrator_tempered, bounds_healthy)`.
+    pub fn verify_and_stabilize_for_recalibration(
+        &mut self,
+        ece: f64,
+        matured_n: u64,
+        allow_repair: bool,
+    ) -> (usize, usize, bool, bool) {
+        let repair = allow_repair && self.plasticity_gate() > 0.0;
+        let dim = self.norm.mean.len().min(self.norm.var.len());
+        let mut healthy_norm = 0usize;
+        let mut repaired_norm = 0usize;
+
+        for i in 0..dim {
+            let m = self.norm.mean[i];
+            let v = self.norm.var[i];
+            let m_ok = m.is_finite() && m.abs() <= 10.0;
+            let v_ok = v.is_finite() && (0.0..=100.0).contains(&v);
+            if m_ok && v_ok {
+                healthy_norm += 1;
+            } else if repair {
+                self.norm.mean[i] = if m.is_finite() {
+                    clamp(m, -10.0, 10.0)
+                } else {
+                    0.0
+                };
+                self.norm.var[i] = if v.is_finite() {
+                    clamp(v, 0.0, 100.0)
+                } else {
+                    1.0
+                };
+                repaired_norm += 1;
+                healthy_norm += 1;
+            }
+        }
+
+        let mut readout_ok = true;
+        if let Some(w0) = self.w_out.first_mut() {
+            if !w0.is_finite() || w0.abs() > 18.0 {
+                if repair {
+                    *w0 = if w0.is_finite() {
+                        clamp(*w0, -18.0, 18.0)
+                    } else {
+                        0.0
+                    };
+                } else {
+                    readout_ok = false;
+                }
+            }
+        }
+        for wi in self.w_out.iter_mut().skip(1) {
+            if !wi.is_finite() || wi.abs() > 0.80 {
+                if repair {
+                    *wi = if wi.is_finite() {
+                        clamp(*wi, -0.80, 0.80)
+                    } else {
+                        0.0
+                    };
+                } else {
+                    readout_ok = false;
+                }
+            }
+        }
+
+        let d = self.psi_dim;
+        if self.p_cov.len() == d * d {
+            for i in 1..d {
+                let diag_idx = i * d + i;
+                let pv = self.p_cov[diag_idx];
+                let max_p = (self.p_prior_diag * 2.0).max(1e-7);
+                if !pv.is_finite() || pv < 0.0 || pv > max_p + 1e-9 {
+                    if repair {
+                        self.p_cov[diag_idx] = if pv.is_finite() {
+                            clamp(pv, 1e-7, max_p)
+                        } else {
+                            self.p_prior_diag.max(1e-7)
+                        };
+                    } else {
+                        readout_ok = false;
+                    }
+                }
+            }
+        } else {
+            readout_ok = false;
+        }
+
+        if !self.global_var_bps2.is_finite()
+            || !(4.0..=2_000_000.0).contains(&self.global_var_bps2)
+        {
+            if repair {
+                self.global_var_bps2 = if self.global_var_bps2.is_finite() {
+                    clamp(self.global_var_bps2, 4.0, 2_000_000.0)
+                } else {
+                    NEWBORN_PRIOR_SIGMA_BPS * NEWBORN_PRIOR_SIGMA_BPS
+                };
+            } else {
+                readout_ok = false;
+            }
+        }
+
+        let mut cal_ok = self.cal_beta.is_finite()
+            && (-0.25..=2.40).contains(&self.cal_beta)
+            && self.cal_bias.is_finite()
+            && (-0.65..=0.65).contains(&self.cal_bias)
+            && self.cal_logvol.is_finite()
+            && (-0.80..=0.80).contains(&self.cal_logvol)
+            && self.w_prob.iter().all(|w| w.is_finite() && w.abs() <= 0.35);
+
+        if !cal_ok && repair {
+            self.cal_beta = if self.cal_beta.is_finite() {
+                clamp(self.cal_beta, -0.25, 2.40)
+            } else {
+                0.0
+            };
+            self.cal_bias = if self.cal_bias.is_finite() {
+                clamp(self.cal_bias, -0.65, 0.65)
+            } else {
+                0.0
+            };
+            self.cal_logvol = if self.cal_logvol.is_finite() {
+                clamp(self.cal_logvol, -0.80, 0.80)
+            } else {
+                0.0
+            };
+            for w in &mut self.w_prob {
+                *w = if w.is_finite() {
+                    clamp(*w, -0.35, 0.35)
+                } else {
+                    0.0
+                };
+            }
+            cal_ok = true;
+        }
+
+        let mut calibrator_tempered = false;
+        if repair && matured_n >= 30 && ece.is_finite() && ece > 0.18 {
+            for p in &mut self.p_prob_diag {
+                if !p.is_finite() || *p < 5e-4 {
+                    *p = 5e-4;
+                    calibrator_tempered = true;
+                }
+            }
+        }
+
+        let atlas_ok = self.atlas.atoms.len() == self.atlas.anchor_snapshot.len()
+            && self.atlas.atoms.len() == self.atlas.experts.len()
+            && self.atlas.max_drift <= 1e-12;
+
+        let bounds_healthy = healthy_norm == dim && readout_ok && cal_ok && atlas_ok;
+        (healthy_norm, repaired_norm, calibrator_tempered, bounds_healthy)
+    }
 }
 
 #[cfg(test)]

@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "sbta-adapters"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "hex",
  "hmac",
@@ -2773,7 +2773,7 @@ dependencies = [
 
 [[package]]
 name = "sbta-aras"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2781,7 +2781,7 @@ dependencies = [
 
 [[package]]
 name = "sbta-live"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2808,7 +2808,7 @@ dependencies = [
 
 [[package]]
 name = "sbta-store"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

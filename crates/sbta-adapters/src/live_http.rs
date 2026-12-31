@@ -11,10 +11,10 @@
 // - Market order execution checks `origClientOrderId` on any ambiguous timeout/5xx before retry.
 
 use crate::{
-    apply_clock_offset, decide_ambiguous_order_retry, filter_incremental_trades, parse_klines,
-    parse_public_ip_response, parse_symbol_rules, AdapterError, AmbiguousOrderLookup,
-    ExchangeTradeFill, HttpResponse, HttpTransport, RetryDecision, LIVE_BASE_URL,
-    TESTNET_BASE_URL,
+    apply_clock_offset, decide_ambiguous_order_retry, filter_incremental_trades,
+    parse_book_ticker_value, parse_extended_klines, parse_klines, parse_public_ip_response,
+    parse_symbol_rules, AdapterError, AmbiguousOrderLookup, ExchangeTradeFill, ExtendedKlineBar,
+    HttpResponse, HttpTransport, RetryDecision, LIVE_BASE_URL, TESTNET_BASE_URL,
 };
 use hmac::{Hmac, Mac};
 use rand::RngCore;
@@ -400,8 +400,127 @@ fn value_as_f64_opt(v: &Value) -> Option<f64> {
 }
 
 // -------------------------------------------------------------------------
-// 1. Public Market Fetcher (9 Approved Halal Spot Coins: 24h Ticker + 15m Klines + ATR)
+// 1. Public Market Fetcher (9 Approved Halal Spot Coins: 24h Ticker + 15m/5m Klines
+//    + Taker-Buy/Trade-Count Microstructure + BookTicker Spread + 90d/30d Old History)
 // -------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct BookTickerQuote {
+    pub symbol: String,
+    pub bid_price: f64,
+    pub bid_qty: f64,
+    pub ask_price: f64,
+    pub ask_qty: f64,
+    pub mid_price: f64,
+    pub spread_bps: f64,
+    pub orderbook_imbalance: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KlineMicrostructureSummary {
+    pub taker_buy_ratio: f64,
+    pub trade_burst_z: f64,
+    pub latest_trade_count: u64,
+    pub taker_buy_base_vol: f64,
+    pub taker_buy_quote_vol: f64,
+}
+
+impl Default for KlineMicrostructureSummary {
+    fn default() -> Self {
+        Self {
+            taker_buy_ratio: 0.5,
+            trade_burst_z: 0.0,
+            latest_trade_count: 0,
+            taker_buy_base_vol: 0.0,
+            taker_buy_quote_vol: 0.0,
+        }
+    }
+}
+
+/// Computes live order-flow taker-buy ratio (`0.0..=1.0`) and trade-intensity burst z-score
+/// (`-6.0..=6.0`) directly from Binance kline indices `5` (`volume`), `8` (`trade_count`),
+/// `9` (`taker_buy_base_volume`), and `10` (`taker_buy_quote_volume`).
+pub fn compute_kline_microstructure(ext_bars: &[ExtendedKlineBar]) -> KlineMicrostructureSummary {
+    if ext_bars.is_empty() {
+        return KlineMicrostructureSummary::default();
+    }
+    let recent_n = ext_bars.len().min(3);
+    let recent = &ext_bars[ext_bars.len() - recent_n..];
+    let mut tot_vol = 0.0_f64;
+    let mut tot_quote_vol = 0.0_f64;
+    let mut tot_tb_base = 0.0_f64;
+    let mut tot_tb_quote = 0.0_f64;
+    for b in recent {
+        if b.volume.is_finite() && b.volume > 0.0 {
+            tot_vol += b.volume;
+            tot_tb_base += b.taker_buy_base_volume.clamp(0.0, b.volume);
+        }
+        if b.quote_volume.is_finite() && b.quote_volume > 0.0 {
+            tot_quote_vol += b.quote_volume;
+            tot_tb_quote += b.taker_buy_quote_volume.clamp(0.0, b.quote_volume);
+        }
+    }
+    let taker_buy_ratio = if tot_quote_vol > 1e-9 && tot_tb_quote > 0.0 {
+        (tot_tb_quote / tot_quote_vol).clamp(0.0, 1.0)
+    } else if tot_vol > 1e-12 {
+        (tot_tb_base / tot_vol).clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+
+    let last = &ext_bars[ext_bars.len() - 1];
+    let latest_trade_count = last.trade_count;
+    let use_trade_counts = ext_bars.iter().any(|b| b.trade_count > 0);
+    let series_metric = |b: &ExtendedKlineBar| -> f64 {
+        if use_trade_counts {
+            b.trade_count as f64
+        } else {
+            b.volume.max(0.0)
+        }
+    };
+
+    let trade_burst_z = if ext_bars.len() >= 6 {
+        let hist_end = ext_bars.len() - 1;
+        let hist_start = hist_end.saturating_sub(24);
+        let hist = &ext_bars[hist_start..hist_end];
+        let n = hist.len() as f64;
+        let mean = hist.iter().map(&series_metric).sum::<f64>() / n;
+        let var = hist
+            .iter()
+            .map(|b| {
+                let d = series_metric(b) - mean;
+                d * d
+            })
+            .sum::<f64>()
+            / n;
+        let std = var.sqrt();
+        let cur = series_metric(last);
+        if std > 1e-6 {
+            ((cur - mean) / std).clamp(-6.0, 6.0)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+
+    KlineMicrostructureSummary {
+        taker_buy_ratio,
+        trade_burst_z,
+        latest_trade_count,
+        taker_buy_base_vol: last.taker_buy_base_volume,
+        taker_buy_quote_vol: last.taker_buy_quote_volume,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct CoinHistoricalContext {
+    pub sym: String,
+    pub pair: String,
+    pub fetched_ts_ms: i64,
+    pub daily_1d_bars: Vec<Bar>,
+    pub four_hour_4h_bars: Vec<Bar>,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ApprovedCoinMarketSnapshot {
@@ -417,6 +536,36 @@ pub struct ApprovedCoinMarketSnapshot {
     pub sparkline_20: Vec<f64>,
     pub bars: Vec<Bar>,
     pub closed_bars: Vec<Bar>,
+    #[serde(default)]
+    pub bars_5m: Vec<Bar>,
+    #[serde(default)]
+    pub closed_bars_5m: Vec<Bar>,
+    #[serde(default)]
+    pub extended_bars_15m: Vec<ExtendedKlineBar>,
+    #[serde(default)]
+    pub extended_bars_5m: Vec<ExtendedKlineBar>,
+    #[serde(default)]
+    pub book_ticker: Option<BookTickerQuote>,
+    #[serde(default)]
+    pub bid_price_usd: f64,
+    #[serde(default)]
+    pub ask_price_usd: f64,
+    #[serde(default)]
+    pub spread_bps: f64,
+    #[serde(default = "default_half_ratio")]
+    pub taker_buy_ratio: f64,
+    #[serde(default)]
+    pub trade_burst_z: f64,
+    #[serde(default)]
+    pub latest_trade_count: u64,
+    #[serde(default)]
+    pub taker_buy_base_vol: f64,
+    #[serde(default)]
+    pub taker_buy_quote_vol: f64,
+}
+
+fn default_half_ratio() -> f64 {
+    0.5
 }
 
 pub fn compute_atr_14_and_levels(price_usd: f64, bars: &[Bar]) -> (f64, f64, f64) {
@@ -455,20 +604,32 @@ pub fn compute_atr_14_and_levels(price_usd: f64, bars: &[Bar]) -> (f64, f64, f64
     (atr, floor, target)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_coin_market_snapshot(
     sym: &str,
     name: &str,
     ticker_val: Option<&Value>,
-    bars: Vec<Bar>,
+    ext_15m: Vec<ExtendedKlineBar>,
+    ext_5m: Vec<ExtendedKlineBar>,
+    book_ticker: Option<BookTickerQuote>,
     reference_now_ms: u64,
 ) -> Result<ApprovedCoinMarketSnapshot, AdapterError> {
-    let last_bar_close = bars.last().map(|b| b.close).unwrap_or(0.0);
+    let bars: Vec<Bar> = ext_15m.iter().map(ExtendedKlineBar::to_aras_bar).collect();
+    let bars_5m: Vec<Bar> = ext_5m.iter().map(ExtendedKlineBar::to_aras_bar).collect();
+    let last_bar_close = bars_5m
+        .last()
+        .or_else(|| bars.last())
+        .map(|b| b.close)
+        .unwrap_or(0.0);
     let ticker_price = ticker_val
         .and_then(|v| v.get("lastPrice").or_else(|| v.get("price")))
         .and_then(value_as_f64_opt)
         .unwrap_or(0.0);
+    let book_mid = book_ticker.as_ref().map(|b| b.mid_price).unwrap_or(0.0);
     let price_usd = if ticker_price > 0.0 {
         ticker_price
+    } else if book_mid > 0.0 {
+        book_mid
     } else if last_bar_close > 0.0 {
         last_bar_close
     } else {
@@ -494,6 +655,11 @@ fn build_coin_market_snapshot(
         .filter(|b| b.close_time_ms <= reference_now_ms)
         .cloned()
         .collect();
+    let closed_bars_5m: Vec<Bar> = bars_5m
+        .iter()
+        .filter(|b| b.close_time_ms <= reference_now_ms)
+        .cloned()
+        .collect();
 
     let mut sparkline_20: Vec<f64> = bars
         .iter()
@@ -509,6 +675,18 @@ fn build_coin_market_snapshot(
     let (atr_14_usd, protective_floor_usd, target_price_usd) =
         compute_atr_14_and_levels(price_usd, &bars);
 
+    let micro_src = if !ext_5m.is_empty() { &ext_5m } else { &ext_15m };
+    let micro = compute_kline_microstructure(micro_src);
+    let (bid_price_usd, ask_price_usd, spread_bps, blended_tb_ratio) = match &book_ticker {
+        Some(bt) => {
+            // Blend 85% executed taker-buy volume share with 15% top-of-book depth imbalance.
+            let ob_ratio = (0.5 + 0.5 * bt.orderbook_imbalance).clamp(0.0, 1.0);
+            let blended = (0.85 * micro.taker_buy_ratio + 0.15 * ob_ratio).clamp(0.0, 1.0);
+            (bt.bid_price, bt.ask_price, bt.spread_bps, blended)
+        }
+        None => (price_usd, price_usd, 0.0, micro.taker_buy_ratio),
+    };
+
     Ok(ApprovedCoinMarketSnapshot {
         sym: sym.to_string(),
         pair: format!("{sym}USDT"),
@@ -522,6 +700,19 @@ fn build_coin_market_snapshot(
         sparkline_20,
         bars,
         closed_bars,
+        bars_5m,
+        closed_bars_5m,
+        extended_bars_15m: ext_15m,
+        extended_bars_5m: ext_5m,
+        book_ticker,
+        bid_price_usd,
+        ask_price_usd,
+        spread_bps,
+        taker_buy_ratio: blended_tb_ratio,
+        trade_burst_z: micro.trade_burst_z,
+        latest_trade_count: micro.latest_trade_count,
+        taker_buy_base_vol: micro.taker_buy_base_vol,
+        taker_buy_quote_vol: micro.taker_buy_quote_vol,
     })
 }
 
@@ -534,6 +725,7 @@ pub fn fetch_approved_market_snapshots_with_transport<T: HttpTransport>(
     reference_now_ms: u64,
 ) -> Result<Vec<ApprovedCoinMarketSnapshot>, AdapterError> {
     let lim = kline_limit.clamp(20, 500);
+    let lim_5m = if lim >= 100 { 288 } else { 120 };
     let base = base_url.trim_end_matches('/');
     let mut out = Vec::with_capacity(APPROVED_HALAL_SYMBOLS.len());
     let mut last_err: Option<AdapterError> = None;
@@ -551,6 +743,8 @@ pub fn fetch_approved_market_snapshots_with_transport<T: HttpTransport>(
         for candidate_base in bases {
             let t_url = format!("{candidate_base}/api/v3/ticker/24hr?symbol={pair}");
             let k_url = format!("{candidate_base}/api/v3/klines?symbol={pair}&interval=15m&limit={lim}");
+            let k5_url = format!("{candidate_base}/api/v3/klines?symbol={pair}&interval=5m&limit={lim_5m}");
+            let bt_url = format!("{candidate_base}/api/v3/ticker/bookTicker?symbol={pair}");
 
             let ticker_val = transport
                 .get(&t_url, &[])
@@ -559,15 +753,27 @@ pub fn fetch_approved_market_snapshots_with_transport<T: HttpTransport>(
             let bars_res = transport
                 .get(&k_url, &[])
                 .and_then(|r| decode_exchange_json(r, "klines_15m", &[]))
-                .and_then(|v| parse_klines(&v));
+                .and_then(|v| parse_extended_klines(&v));
 
             match bars_res {
-                Ok(bars) if !bars.is_empty() || ticker_val.is_some() => {
+                Ok(ext_15m) if !ext_15m.is_empty() || ticker_val.is_some() => {
+                    let ext_5m = transport
+                        .get(&k5_url, &[])
+                        .and_then(|r| decode_exchange_json(r, "klines_5m", &[]))
+                        .and_then(|v| parse_extended_klines(&v))
+                        .unwrap_or_default();
+                    let book_ticker = transport
+                        .get(&bt_url, &[])
+                        .and_then(|r| decode_exchange_json(r, "book_ticker", &[]))
+                        .and_then(|v| parse_book_ticker_value(&v, &pair))
+                        .ok();
                     match build_coin_market_snapshot(
                         sym,
                         name,
                         ticker_val.as_ref(),
-                        bars,
+                        ext_15m,
+                        ext_5m,
+                        book_ticker,
                         reference_now_ms,
                     ) {
                         Ok(s) => {
@@ -582,9 +788,15 @@ pub fn fetch_approved_market_snapshots_with_transport<T: HttpTransport>(
                 }
                 Err(e) => {
                     if let Some(ref tv) = ticker_val {
-                        if let Ok(s) =
-                            build_coin_market_snapshot(sym, name, Some(tv), Vec::new(), reference_now_ms)
-                        {
+                        if let Ok(s) = build_coin_market_snapshot(
+                            sym,
+                            name,
+                            Some(tv),
+                            Vec::new(),
+                            Vec::new(),
+                            None,
+                            reference_now_ms,
+                        ) {
                             snap_opt = Some(s);
                             break;
                         }
@@ -607,41 +819,90 @@ pub fn fetch_approved_market_snapshots_with_transport<T: HttpTransport>(
     Ok(out)
 }
 
+/// Official Binance global CDN read-only market-data endpoint (immune to regional HTTP 451 blocks
+/// on `api.binance.com` and missing/illiquid sandbox pairs on `testnet.binance.vision`).
+pub const PUBLIC_MARKET_DATA_FALLBACK_URL: &str = "https://data-api.binance.vision";
+
+fn has_pinned_loopback_override(venue: VenueMode) -> bool {
+    match venue {
+        VenueMode::Testnet => loopback_override("SBTA_BINANCE_TESTNET_BASE").is_some(),
+        VenueMode::Live => loopback_override("SBTA_BINANCE_MAINNET_BASE").is_some(),
+    }
+}
+
+/// Ordered public read-only market-data transports for tickers, klines (`1d`/`4h`/`15m`/`5m`),
+/// and `bookTicker`. Strictly respects loopback overrides during unit/integration tests; in real
+/// desktop runtime, prefers liquid real-market Spot feeds (`api.binance.com` -> `data-api.binance.vision`)
+/// so Windows/macOS/Linux installs work globally on first launch without HTTP 451 or sandbox gaps.
+fn build_public_market_data_transports(
+    venue: VenueMode,
+    timeout_secs: u64,
+) -> Result<Vec<ReqwestTransport>, AdapterError> {
+    if has_pinned_loopback_override(venue) {
+        return Ok(vec![ReqwestTransport::with_timeout(venue, timeout_secs)?]);
+    }
+    let mut transports = Vec::with_capacity(3);
+    let live_tr = ReqwestTransport::with_timeout(VenueMode::Live, timeout_secs)?;
+    let cdn_tr = live_tr
+        .clone()
+        .with_base_url(PUBLIC_MARKET_DATA_FALLBACK_URL);
+    transports.push(live_tr);
+    transports.push(cdn_tr);
+    if venue == VenueMode::Testnet {
+        if let Ok(test_tr) = ReqwestTransport::with_timeout(VenueMode::Testnet, timeout_secs) {
+            transports.push(test_tr);
+        }
+    }
+    Ok(transports)
+}
+
 async fn fetch_one_coin_async(
-    primary: ReqwestTransport,
-    fallback: Option<ReqwestTransport>,
+    transports: Vec<ReqwestTransport>,
     sym: &'static str,
     name: &'static str,
-    lim: u32,
+    lim_15m: u32,
+    lim_5m: u32,
     reference_now_ms: u64,
 ) -> Result<ApprovedCoinMarketSnapshot, AdapterError> {
     let pair = format!("{sym}USDT");
-    let mut transports = vec![primary];
-    if let Some(fb) = fallback {
-        transports.push(fb);
-    }
-
     let mut last_err = AdapterError::Transport(format!("no venue returned {pair}"));
     for tr in transports {
         let base = tr.base_url();
         let t_url = format!("{base}/api/v3/ticker/24hr?symbol={pair}");
-        let k_url = format!("{base}/api/v3/klines?symbol={pair}&interval=15m&limit={lim}");
-        let (t_res, k_res) = tokio::join!(tr.get_async(&t_url, &[]), tr.get_async(&k_url, &[]));
+        let k_url = format!("{base}/api/v3/klines?symbol={pair}&interval=15m&limit={lim_15m}");
+        let k5_url = format!("{base}/api/v3/klines?symbol={pair}&interval=5m&limit={lim_5m}");
+        let bt_url = format!("{base}/api/v3/ticker/bookTicker?symbol={pair}");
+        let (t_res, k_res, k5_res, bt_res) = tokio::join!(
+            tr.get_async(&t_url, &[]),
+            tr.get_async(&k_url, &[]),
+            tr.get_async(&k5_url, &[]),
+            tr.get_async(&bt_url, &[])
+        );
 
         let ticker_val = t_res
             .and_then(|r| decode_exchange_json(r, "ticker_24hr", &[]))
             .ok();
         let bars_res = k_res
             .and_then(|r| decode_exchange_json(r, "klines_15m", &[]))
-            .and_then(|v| parse_klines(&v));
+            .and_then(|v| parse_extended_klines(&v));
+        let ext_5m = k5_res
+            .and_then(|r| decode_exchange_json(r, "klines_5m", &[]))
+            .and_then(|v| parse_extended_klines(&v))
+            .unwrap_or_default();
+        let book_ticker = bt_res
+            .and_then(|r| decode_exchange_json(r, "book_ticker", &[]))
+            .and_then(|v| parse_book_ticker_value(&v, &pair))
+            .ok();
 
         match bars_res {
-            Ok(bars) if !bars.is_empty() || ticker_val.is_some() => {
+            Ok(ext_15m) if !ext_15m.is_empty() || ticker_val.is_some() => {
                 match build_coin_market_snapshot(
                     sym,
                     name,
                     ticker_val.as_ref(),
-                    bars,
+                    ext_15m,
+                    ext_5m,
+                    book_ticker,
                     reference_now_ms,
                 ) {
                     Ok(s) => return Ok(s),
@@ -651,9 +912,15 @@ async fn fetch_one_coin_async(
             Ok(_) => last_err = AdapterError::Parse(format!("empty klines for {pair}")),
             Err(e) => {
                 if let Some(ref tv) = ticker_val {
-                    if let Ok(s) =
-                        build_coin_market_snapshot(sym, name, Some(tv), Vec::new(), reference_now_ms)
-                    {
+                    if let Ok(s) = build_coin_market_snapshot(
+                        sym,
+                        name,
+                        Some(tv),
+                        Vec::new(),
+                        ext_5m,
+                        book_ticker,
+                        reference_now_ms,
+                    ) {
                         return Ok(s);
                     }
                 }
@@ -664,31 +931,33 @@ async fn fetch_one_coin_async(
     Err(last_err)
 }
 
-/// Fetches live 24h tickers and `15m` klines (e.g. `120` bars for initial `Aras` calibration,
-/// 20-point sparkline series, and 14-period ATR protective floor/target levels) concurrently across
-/// all 9 approved Halal Spot pairs.
+/// Fetches live 24h tickers, `15m` klines, `5m` klines (`120` on 20s poll, `288` on calibration),
+/// taker-buy/trade-count microstructure, and `/api/v3/ticker/bookTicker` bid/ask spreads
+/// concurrently across all 9 approved Halal Spot pairs.
 pub async fn fetch_approved_market_snapshots(
     venue: VenueMode,
     kline_limit: u32,
 ) -> Result<Vec<ApprovedCoinMarketSnapshot>, AdapterError> {
-    let lim = kline_limit.clamp(20, 500);
-    let primary = ReqwestTransport::new(venue)?;
-    // Testnet periodically omits certain pairs (e.g. PAXGUSDT); fall back to public Live REST for missing public quotes.
-    let fallback = if venue == VenueMode::Testnet
-        && loopback_override("SBTA_BINANCE_TESTNET_BASE").is_none()
-    {
-        ReqwestTransport::new(VenueMode::Live).ok()
-    } else {
-        None
-    };
+    let lim_15m = kline_limit.clamp(20, 500);
+    let lim_5m = if lim_15m >= 100 { 288 } else { 120 };
+    fetch_approved_market_snapshots_full(venue, lim_15m, lim_5m).await
+}
+
+pub async fn fetch_approved_market_snapshots_full(
+    venue: VenueMode,
+    kline_15m_limit: u32,
+    kline_5m_limit: u32,
+) -> Result<Vec<ApprovedCoinMarketSnapshot>, AdapterError> {
+    let lim_15m = kline_15m_limit.clamp(20, 500);
+    let lim_5m = kline_5m_limit.clamp(20, 500);
+    let transports = build_public_market_data_transports(venue, DEFAULT_HTTP_TIMEOUT_SECS)?;
 
     let ref_now_ms = now_epoch_ms();
     let mut handles = Vec::with_capacity(APPROVED_HALAL_SYMBOLS.len());
     for (sym, name) in APPROVED_HALAL_SYMBOLS {
-        let p = primary.clone();
-        let fb = fallback.clone();
+        let trs = transports.clone();
         handles.push(tokio::spawn(async move {
-            fetch_one_coin_async(p, fb, sym, name, lim, ref_now_ms).await
+            fetch_one_coin_async(trs, sym, name, lim_15m, lim_5m, ref_now_ms).await
         }));
     }
 
@@ -709,6 +978,175 @@ pub async fn fetch_approved_market_snapshots(
     if out.is_empty() {
         return Err(last_err.unwrap_or_else(|| {
             AdapterError::Transport("failed to fetch approved Halal market snapshots".to_string())
+        }));
+    }
+    Ok(out)
+}
+
+/// Synchronous mock-testable Old History fetcher (`90` daily `1d` bars + `180` `4h` bars = 30-90 days)
+/// across all 9 approved Halal Spot pairs.
+pub fn fetch_approved_historical_context_with_transport<T: HttpTransport>(
+    transport: &T,
+    base_url: &str,
+    daily_limit: u32,
+    four_hour_limit: u32,
+    fetched_ts_ms: i64,
+) -> Result<BTreeMap<String, CoinHistoricalContext>, AdapterError> {
+    let d_lim = daily_limit.clamp(10, 365);
+    let h_lim = four_hour_limit.clamp(10, 500);
+    let base = base_url.trim_end_matches('/');
+    let mut out = BTreeMap::new();
+    let mut last_err: Option<AdapterError> = None;
+
+    for (sym, _) in APPROVED_HALAL_SYMBOLS {
+        let pair = format!("{sym}USDT");
+        let d_url = format!("{base}/api/v3/klines?symbol={pair}&interval=1d&limit={d_lim}");
+        let h_url = format!("{base}/api/v3/klines?symbol={pair}&interval=4h&limit={h_lim}");
+        let daily_res = transport
+            .get(&d_url, &[])
+            .and_then(|r| decode_exchange_json(r, "klines_1d", &[]))
+            .and_then(|v| parse_klines(&v));
+        let h4_res = transport
+            .get(&h_url, &[])
+            .and_then(|r| decode_exchange_json(r, "klines_4h", &[]))
+            .and_then(|v| parse_klines(&v));
+
+        match (daily_res, h4_res) {
+            (Ok(d_bars), Ok(h_bars)) if !d_bars.is_empty() || !h_bars.is_empty() => {
+                out.insert(
+                    sym.to_string(),
+                    CoinHistoricalContext {
+                        sym: sym.to_string(),
+                        pair,
+                        fetched_ts_ms,
+                        daily_1d_bars: d_bars,
+                        four_hour_4h_bars: h_bars,
+                    },
+                );
+            }
+            (Ok(d_bars), Err(_)) if !d_bars.is_empty() => {
+                out.insert(
+                    sym.to_string(),
+                    CoinHistoricalContext {
+                        sym: sym.to_string(),
+                        pair,
+                        fetched_ts_ms,
+                        daily_1d_bars: d_bars,
+                        four_hour_4h_bars: Vec::new(),
+                    },
+                );
+            }
+            (Err(_), Ok(h_bars)) if !h_bars.is_empty() => {
+                out.insert(
+                    sym.to_string(),
+                    CoinHistoricalContext {
+                        sym: sym.to_string(),
+                        pair,
+                        fetched_ts_ms,
+                        daily_1d_bars: Vec::new(),
+                        four_hour_4h_bars: h_bars,
+                    },
+                );
+            }
+            (Err(e), _) | (_, Err(e)) => last_err = Some(e),
+            _ => {}
+        }
+    }
+
+    if out.is_empty() {
+        return Err(last_err.unwrap_or_else(|| {
+            AdapterError::Transport("unable to fetch 90d/30d historical context".to_string())
+        }));
+    }
+    Ok(out)
+}
+
+async fn fetch_one_coin_history_async(
+    transports: Vec<ReqwestTransport>,
+    sym: &'static str,
+    d_lim: u32,
+    h_lim: u32,
+    fetched_ts_ms: i64,
+) -> Result<CoinHistoricalContext, AdapterError> {
+    let pair = format!("{sym}USDT");
+    let mut best_daily: Vec<Bar> = Vec::new();
+    let mut best_4h: Vec<Bar> = Vec::new();
+    let mut last_err = AdapterError::Transport(format!("no historical klines for {pair}"));
+
+    for tr in transports {
+        let base = tr.base_url();
+        let d_url = format!("{base}/api/v3/klines?symbol={pair}&interval=1d&limit={d_lim}");
+        let h_url = format!("{base}/api/v3/klines?symbol={pair}&interval=4h&limit={h_lim}");
+        let (d_res, h_res) = tokio::join!(tr.get_async(&d_url, &[]), tr.get_async(&h_url, &[]));
+        match d_res
+            .and_then(|r| decode_exchange_json(r, "klines_1d", &[]))
+            .and_then(|v| parse_klines(&v))
+        {
+            Ok(bars) if bars.len() > best_daily.len() => best_daily = bars,
+            Err(e) => last_err = e,
+            _ => {}
+        }
+        match h_res
+            .and_then(|r| decode_exchange_json(r, "klines_4h", &[]))
+            .and_then(|v| parse_klines(&v))
+        {
+            Ok(bars) if bars.len() > best_4h.len() => best_4h = bars,
+            Err(e) => last_err = e,
+            _ => {}
+        }
+        if best_daily.len() >= 60 && best_4h.len() >= 120 {
+            break;
+        }
+    }
+
+    if best_daily.is_empty() && best_4h.is_empty() {
+        return Err(last_err);
+    }
+
+    Ok(CoinHistoricalContext {
+        sym: sym.to_string(),
+        pair,
+        fetched_ts_ms,
+        daily_1d_bars: best_daily,
+        four_hour_4h_bars: best_4h,
+    })
+}
+
+/// Fetches `90` daily `1d` bars (90 days) + `180` `4h` bars (30 days) concurrently across all 9
+/// approved Halal Spot pairs for the 10-minute `Old History Check`.
+pub async fn fetch_approved_historical_context(
+    venue: VenueMode,
+) -> Result<BTreeMap<String, CoinHistoricalContext>, AdapterError> {
+    let transports = build_public_market_data_transports(venue, DEFAULT_HTTP_TIMEOUT_SECS)?;
+
+    let fetched_ts_ms = now_epoch_ms() as i64;
+    let mut handles = Vec::with_capacity(APPROVED_HALAL_SYMBOLS.len());
+    for (sym, _) in APPROVED_HALAL_SYMBOLS {
+        let trs = transports.clone();
+        handles.push(tokio::spawn(async move {
+            fetch_one_coin_history_async(trs, sym, 90, 180, fetched_ts_ms).await
+        }));
+    }
+
+    let mut out = BTreeMap::new();
+    let mut last_err: Option<AdapterError> = None;
+    for h in handles {
+        match h.await {
+            Ok(Ok(ctx)) => {
+                out.insert(ctx.sym.clone(), ctx);
+            }
+            Ok(Err(e)) => last_err = Some(e),
+            Err(_) => {
+                last_err = Some(AdapterError::Transport(
+                    "historical context task cancelled".to_string(),
+                ))
+            }
+        }
+    }
+
+    if out.is_empty() {
+        return Err(last_err.unwrap_or_else(|| {
+            AdapterError::Transport("failed to fetch 90d/30d historical context".to_string())
         }));
     }
     Ok(out)
@@ -1092,6 +1530,105 @@ pub async fn verify_and_fetch_account(
     };
 
     evaluate_and_build_verified_account(venue, &acc_val, sapi_val.as_ref(), server_ms, skew)
+}
+
+fn resolve_auto_detected_venue(
+    live_res: Result<VerifiedSpotAccount, AdapterError>,
+    testnet_res: Result<VerifiedSpotAccount, AdapterError>,
+) -> Result<VerifiedSpotAccount, AdapterError> {
+    match (live_res, testnet_res) {
+        (Ok(live_acc), _) => Ok(live_acc),
+        // Fail closed immediately when Live authenticated the key and rejected its permissions
+        // (e.g. withdrawals or Margin/Futures enabled) — never mask or downgrade to Testnet.
+        (Err(AdapterError::Config(policy_msg)), _) => Err(AdapterError::Config(policy_msg)),
+        (Err(_live_err), Ok(testnet_acc)) => Ok(testnet_acc),
+        (_, Err(AdapterError::Config(policy_msg))) => Err(AdapterError::Config(policy_msg)),
+        (Err(live_err), Err(testnet_err)) => match (&live_err, &testnet_err) {
+            (AdapterError::Api { code: -1022 | -1021 | -2014, .. }, _) => Err(live_err),
+            (_, AdapterError::Api { code: -1022 | -1021 | -2014, .. }) => Err(testnet_err),
+            (AdapterError::Api { .. }, _) => Err(live_err),
+            (_, AdapterError::Api { .. }) => Err(testnet_err),
+            _ => Err(live_err),
+        },
+    }
+}
+
+/// Synchronous mock-testable unified exchange key verifier that probes both Binance Live
+/// and Binance Spot Testnet automatically without requiring any user venue selection.
+pub fn auto_detect_and_verify_account_with_transports<TL: HttpTransport, TT: HttpTransport>(
+    live_transport: &TL,
+    live_base_url: &str,
+    testnet_transport: &TT,
+    testnet_base_url: &str,
+    api_key: &str,
+    api_secret: &str,
+) -> Result<VerifiedSpotAccount, AdapterError> {
+    let (clean_key, clean_sec) = validate_binance_key_inputs(api_key, api_secret)?;
+    let live_res = verify_and_fetch_account_with_transport(
+        live_transport,
+        live_base_url,
+        VenueMode::Live,
+        &clean_key,
+        &clean_sec,
+    );
+    if matches!(live_res, Ok(_) | Err(AdapterError::Config(_))) {
+        return live_res;
+    }
+    let testnet_res = verify_and_fetch_account_with_transport(
+        testnet_transport,
+        testnet_base_url,
+        VenueMode::Testnet,
+        &clean_key,
+        &clean_sec,
+    );
+    resolve_auto_detected_venue(live_res, testnet_res)
+}
+
+/// Automatically probes Binance Official Live (`https://api.binance.com`) and Binance Spot
+/// Testnet (`https://testnet.binance.vision`) concurrently for `{ api_key, api_secret }`,
+/// enforcing 1x Halal Spot-only and withdrawal-disabled rules before returning the detected venue.
+pub async fn auto_detect_and_verify_account(
+    api_key: &str,
+    api_secret: &str,
+) -> Result<VerifiedSpotAccount, AdapterError> {
+    let (clean_key, clean_sec) = validate_binance_key_inputs(api_key, api_secret)?;
+    let (live_res, testnet_res) = tokio::join!(
+        verify_and_fetch_account(VenueMode::Live, &clean_key, &clean_sec),
+        verify_and_fetch_account(VenueMode::Testnet, &clean_key, &clean_sec)
+    );
+    resolve_auto_detected_venue(live_res, testnet_res)
+}
+
+/// Probes public `/api/v3/time` on `venue` (with public Live + global `data-api.binance.vision`
+/// fallback when no loopback test override is set) and returns `(server_time_ms, clock_offset_ms)`.
+pub async fn probe_public_server_clock(venue: VenueMode) -> Result<(u64, i64), AdapterError> {
+    let primary = ReqwestTransport::with_timeout(venue, 5)?;
+    let mut candidates = vec![primary];
+    if !has_pinned_loopback_override(venue) {
+        if let Ok(fallbacks) = build_public_market_data_transports(venue, 5) {
+            for fb in fallbacks {
+                if !candidates.iter().any(|c| c.base_url() == fb.base_url()) {
+                    candidates.push(fb);
+                }
+            }
+        }
+    }
+    for tr in candidates {
+        let local_ms = now_epoch_ms();
+        let url = format!("{}/api/v3/time", tr.base_url());
+        if let Ok(resp) = tr.get_async(&url, &[]).await {
+            if (200..300).contains(&resp.status) {
+                if let Ok(v) = serde_json::from_str::<Value>(&resp.body) {
+                    if let Some(st) = v.get("serverTime").and_then(Value::as_u64) {
+                        return Ok((st, (st as i64) - (local_ms as i64)));
+                    }
+                }
+            }
+        }
+    }
+    Err(AdapterError::Transport(
+        "Unable to verify exchange server clock right now.".to_string(),
+    ))
 }
 
 fn parse_my_trades_array(
@@ -2256,5 +2793,175 @@ mod tests {
         assert!(btc.atr_14_usd > 100.0);
         assert!(btc.protective_floor_usd < btc.price_usd);
         assert!(btc.target_price_usd > btc.price_usd);
+    }
+
+    #[test]
+    fn unified_auto_detect_distinguishes_live_testnet_and_fails_closed_on_withdraw_key() {
+        // Case A: Testnet key (Live returns -2015, Testnet returns 200 SPOT account).
+        let live_reject = MockExchange::default();
+        live_reject.push_ok(200, json!({ "serverTime": 1_798_000_000_000_u64 }));
+        live_reject.push_ok(
+            401,
+            json!({ "code": -2015, "msg": "Invalid API-key, IP, or permissions for action." }),
+        );
+
+        let test_accept = MockExchange::default();
+        test_accept.push_ok(200, json!({ "serverTime": 1_798_000_000_000_u64 }));
+        test_accept.push_ok(
+            200,
+            json!({
+                "accountType": "SPOT",
+                "canTrade": true,
+                "canWithdraw": false,
+                "permissions": ["SPOT"],
+                "balances": [{"asset": "USDT", "free": "3200.00", "locked": "0.00"}]
+            }),
+        );
+
+        let detected_test = auto_detect_and_verify_account_with_transports(
+            &live_reject,
+            LIVE_BASE_URL,
+            &test_accept,
+            TESTNET_BASE_URL,
+            "SYNTH_AUTO_TEST_KEY_1111",
+            "SYNTH_AUTO_TEST_SEC_2222",
+        )
+        .expect("should auto-detect Spot Testnet");
+        assert_eq!(detected_test.venue, VenueMode::Testnet);
+        assert_eq!(detected_test.usdt_total_micro, 3_200_000_000);
+
+        // Case B: Valid Spot-only Live key (Live returns 200 + withdrawals disabled).
+        let live_accept = MockExchange::default();
+        live_accept.push_ok(200, json!({ "serverTime": 1_798_000_000_000_u64 }));
+        live_accept.push_ok(
+            200,
+            json!({
+                "accountType": "SPOT",
+                "canTrade": true,
+                "canWithdraw": true,
+                "balances": [{"asset": "USDT", "free": "8400.00", "locked": "0.00"}]
+            }),
+        );
+        live_accept.push_ok(
+            200,
+            json!({
+                "enableWithdrawals": false,
+                "enableMargin": false,
+                "enableFutures": false,
+                "enableSpotAndMarginTrading": true,
+                "ipRestrict": true
+            }),
+        );
+        let unused_testnet = MockExchange::default();
+
+        let detected_live = auto_detect_and_verify_account_with_transports(
+            &live_accept,
+            LIVE_BASE_URL,
+            &unused_testnet,
+            TESTNET_BASE_URL,
+            "SYNTH_AUTO_LIVE_KEY_3333",
+            "SYNTH_AUTO_LIVE_SEC_4444",
+        )
+        .expect("should auto-detect Official Live");
+        assert_eq!(detected_live.venue, VenueMode::Live);
+        assert_eq!(detected_live.usdt_total_micro, 8_400_000_000);
+
+        // Case C: Live key WITH withdrawals enabled MUST fail closed immediately and never fall back.
+        let live_unsafe = MockExchange::default();
+        live_unsafe.push_ok(200, json!({ "serverTime": 1_798_000_000_000_u64 }));
+        live_unsafe.push_ok(
+            200,
+            json!({
+                "accountType": "SPOT",
+                "canTrade": true,
+                "canWithdraw": true,
+                "balances": [{"asset": "USDT", "free": "100.00", "locked": "0.00"}]
+            }),
+        );
+        live_unsafe.push_ok(
+            200,
+            json!({
+                "enableWithdrawals": true,
+                "enableMargin": false,
+                "enableFutures": false
+            }),
+        );
+        let err = auto_detect_and_verify_account_with_transports(
+            &live_unsafe,
+            LIVE_BASE_URL,
+            &unused_testnet,
+            TESTNET_BASE_URL,
+            "SYNTH_UNSAFE_KEY_5555",
+            "SYNTH_UNSAFE_SEC_6666",
+        )
+        .expect_err("withdrawal-enabled Live key must fail closed");
+        assert!(err.to_string().to_ascii_lowercase().contains("withdrawals"));
+        assert!(!err.to_string().contains("SYNTH_UNSAFE_KEY_5555"));
+        assert!(!err.to_string().contains("SYNTH_UNSAFE_SEC_6666"));
+    }
+
+    #[test]
+    fn parses_kline_indices_8_9_10_microstructure_book_ticker_and_90d_history() {
+        let mut raw_5m = Vec::new();
+        for i in 0..12_u64 {
+            let open_ms = 1_798_000_000_000 + i * 300_000;
+            let close_ms = open_ms + 299_999;
+            let trades = if i == 11 { 920 } else { 210 + (i % 4) * 15 };
+            let vol = 100.0;
+            let tb_base = if i >= 9 { 74.0 } else { 52.0 };
+            raw_5m.push(json!([
+                open_ms,
+                "96000.00",
+                "96200.00",
+                "95900.00",
+                "96150.00",
+                format!("{vol:.2}"),
+                close_ms,
+                "9615000.00",
+                trades,
+                format!("{tb_base:.2}"),
+                "7115100.00",
+                "0"
+            ]));
+        }
+        let ext = parse_extended_klines(&Value::Array(raw_5m.clone())).expect("parse 12-col klines");
+        assert_eq!(ext.len(), 12);
+        assert_eq!(ext[11].trade_count, 920);
+        assert!((ext[11].taker_buy_base_volume - 74.0).abs() < 1e-6);
+        assert!((ext[11].taker_buy_quote_volume - 7_115_100.0).abs() < 1e-2);
+
+        let micro = compute_kline_microstructure(&ext);
+        assert!((micro.taker_buy_ratio - 0.74).abs() < 1e-4);
+        assert!(micro.trade_burst_z > 3.0, "burst z={}", micro.trade_burst_z);
+
+        let bt = parse_book_ticker_value(
+            &json!({
+                "symbol": "BTCUSDT",
+                "bidPrice": "96148.00",
+                "bidQty": "3.00",
+                "askPrice": "96152.00",
+                "askQty": "1.00"
+            }),
+            "BTCUSDT",
+        )
+        .expect("book ticker");
+        assert!(bt.spread_bps > 0.3 && bt.spread_bps < 1.0);
+        assert!((bt.orderbook_imbalance - 0.5).abs() < 1e-6);
+
+        // Verify 90d 1d + 180 4h historical context fetcher with mock transport.
+        let hist_mock = MockExchange::default();
+        hist_mock.push_ok(200, Value::Array(raw_5m.clone()));
+        hist_mock.push_ok(200, Value::Array(raw_5m));
+        let hist_map = fetch_approved_historical_context_with_transport(
+            &hist_mock,
+            LIVE_BASE_URL,
+            90,
+            180,
+            1_798_010_000_000,
+        )
+        .expect("historical context");
+        let btc_ctx = hist_map.get("BTC").expect("BTC history");
+        assert_eq!(btc_ctx.daily_1d_bars.len(), 12);
+        assert_eq!(btc_ctx.four_hour_4h_bars.len(), 12);
     }
 }
