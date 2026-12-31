@@ -2,6 +2,7 @@
 
 pub mod exports;
 pub mod reconcile;
+pub mod v1_migration;
 pub mod vault;
 pub mod zakat;
 
@@ -20,9 +21,16 @@ pub use reconcile::{
     BalanceFlowRecord, BalanceSyncSnapshot, FlowClassification, FlowResolutionResult,
     FlowStatus, ThreeTierReconciler,
 };
+pub use v1_migration::{
+    detect_legacy_v1_vault_dirs, has_v1_migrated, migrate_v1_for_data_dir, migrate_v1_to_v2,
+    resolve_v1_vault_candidates, subfils_to_usd_micro, subfils_to_usd_micro_with_rate,
+    V1MigrationReport, DEFAULT_SUBFILS_PER_USD, V1_MIGRATION_KV_KEY,
+};
 pub use vault::{
-    create_encrypted_backup, load_or_create_local_key, restore_encrypted_backup, BackupManifest,
-    BackupPayloadFile,
+    create_encrypted_backup, load_or_create_local_key, mask_chat_id_hint, mask_secret_hint,
+    restore_encrypted_backup, BackupManifest, BackupPayloadFile, BinanceSecretPair,
+    CredentialVault, TelegramSecretPair, VaultConnectionSummary, VaultCredentialMeta,
+    PROVIDER_BINANCE_LIVE, PROVIDER_BINANCE_TESTNET, PROVIDER_TELEGRAM_BOT,
 };
 pub use zakat::{
     ComplianceFlipEvent, NisabStandard, PurificationEntry, VenueMode, ZakatBasis, ZakatReport,
@@ -101,6 +109,26 @@ pub struct MonthlyStatementRow {
     pub close_micro: i64,
     pub drift_micro: i64,
     pub trades_count: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PortfolioHoldingRow {
+    #[serde(rename = "sym")]
+    pub sym: String,
+    #[serde(rename = "qty")]
+    pub qty: f64,
+    #[serde(rename = "priceUsd", alias = "price_usd")]
+    pub price_usd: f64,
+    #[serde(rename = "valueUsd", alias = "value_usd")]
+    pub value_usd: f64,
+    #[serde(rename = "costBasisUsd", alias = "cost_basis_usd")]
+    pub cost_basis_usd: f64,
+    #[serde(rename = "pnlUsd", alias = "pnl_usd")]
+    pub pnl_usd: f64,
+    #[serde(rename = "pnlPct", alias = "pnl_pct")]
+    pub pnl_pct: f64,
+    #[serde(rename = "allocPct", alias = "alloc_pct")]
+    pub alloc_pct: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -979,6 +1007,23 @@ impl SqliteStore {
                 .map(Some)
                 .map_err(|e| StoreError::Validation(e.to_string())),
             None => Ok(None),
+        }
+    }
+
+    pub fn save_holdings(
+        &self,
+        era: &str,
+        holdings: &[PortfolioHoldingRow],
+    ) -> Result<(), StoreError> {
+        let val =
+            serde_json::to_value(holdings).map_err(|e| StoreError::Validation(e.to_string()))?;
+        self.set_kv(&format!("holdings:{era}"), &val)
+    }
+
+    pub fn load_holdings(&self, era: &str) -> Result<Vec<PortfolioHoldingRow>, StoreError> {
+        match self.get_kv(&format!("holdings:{era}"))? {
+            Some(v) => serde_json::from_value(v).map_err(|e| StoreError::Validation(e.to_string())),
+            None => Ok(Vec::new()),
         }
     }
 

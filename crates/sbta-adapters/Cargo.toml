@@ -6,8 +6,12 @@ description = "SBTA V2 external adapters — Binance Spot Testnet read-only clie
 
 [dependencies]
 sbta-aras = { path = "../sbta-aras" }
+sbta-store = { path = "../sbta-store" }
 serde.workspace = true
 serde_json.workspace = true
 hmac.workspace = true
 sha2.workspace = true
 hex.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+tokio.workspace = true

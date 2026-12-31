@@ -3,7 +3,7 @@
 ; previous program files cleanly in place while removing obsolete V1 engine/model files.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "4.0.0"
+  #define MyAppVersion "4.1.0"
 #endif
 
 [Setup]
@@ -11,9 +11,9 @@ AppId={{8F9D4C21-3B7E-4A92-9D1A-5B6E2C0A4F11}
 AppName=SBTA
 AppVersion={#MyAppVersion}
 AppPublisher=Pro-Aras
-AppPublisherURL=https://shariah.proaras.app
+AppPublisherURL=https://www.proaras.app/products/sbta
 AppSupportURL=https://github.com/pro-aras/SBTA
-AppUpdatesURL=https://shariah.proaras.app/#download
+AppUpdatesURL=https://www.proaras.app/products/sbta
 DefaultDirName={autopf}\SBTA
 UsePreviousAppDir=yes
 DefaultGroupName=SBTA

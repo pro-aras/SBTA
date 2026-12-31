@@ -14,3 +14,5 @@
 *.log
 reports/localhost-e2e-qa/frames/
 reports/localhost-e2e-qa/*.mp4
+__pycache__/
+*.py[cod]

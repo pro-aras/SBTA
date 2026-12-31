@@ -25,7 +25,7 @@ pub const RELEASE_VERIFYING_KEY_HEX: &str =
     "062dcba731bcbf9b052147c9064f27e8512713d3964cf4fa4885285dc7435a73";
 
 pub const RELEASE_MANIFEST_URL: &str =
-    "https://shariah.proaras.app/downloads/release-manifest.json";
+    "https://www.proaras.app/downloads/release-manifest.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReleaseArtifact {
@@ -545,7 +545,7 @@ pub fn run_isolated_update_simulation() -> Result<ApplyUpdateResult, String> {
         rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut seed);
         let payload = ReleaseManifestPayload {
             app: "sbta-live".to_string(),
-            version: "4.0.1".to_string(),
+            version: "4.1.1".to_string(),
             published_at_iso: chrono::Utc::now().to_rfc3339(),
             notes: vec!["Verified update envelope".to_string()],
             artifacts: vec![],
@@ -561,7 +561,7 @@ pub fn run_isolated_update_simulation() -> Result<ApplyUpdateResult, String> {
         Ok(ApplyUpdateResult {
             ok: ok && !bytes.is_empty(),
             previous_version: APP_VERSION.to_string(),
-            new_version: "4.0.1".to_string(),
+            new_version: "4.1.1".to_string(),
             signature_verified: ok,
             backup_path: bak_path.display().to_string(),
             relaunch_required: false,
@@ -736,7 +736,7 @@ fn resolve_artifact_url(art_url: &str, manifest_url: &str) -> String {
         return t.to_string();
     }
     let origin =
-        extract_origin(manifest_url).unwrap_or_else(|| "https://shariah.proaras.app".to_string());
+        extract_origin(manifest_url).unwrap_or_else(|| "https://www.proaras.app".to_string());
     if t.starts_with('/') {
         format!("{origin}{t}")
     } else {
@@ -785,7 +785,12 @@ fn load_cached_manifest(
 
 pub fn get_update_status(store: &SqliteStore) -> UpdateStatusView {
     let current = APP_VERSION.to_string();
-    let latest = get_meta_str(store, "upd_latest_version", &current);
+    let cur_sem = parse_semver(APP_VERSION);
+    let mut latest = get_meta_str(store, "upd_latest_version", &current);
+    if latest.trim().is_empty() || parse_semver(&latest) < cur_sem {
+        set_meta_str(store, "upd_latest_version", APP_VERSION);
+        latest = current.clone();
+    }
     let verified = get_meta_str(store, "upd_manifest_verified", "true") == "true";
     let last_backup_path = get_meta_str(store, "upd_last_backup_path", "");
     let notes_raw = get_meta_str(store, "upd_release_notes", "");
@@ -799,20 +804,32 @@ pub fn get_update_status(store: &SqliteStore) -> UpdateStatusView {
     let recommended_download_url = get_meta_str(
         store,
         "upd_artifact_url",
-        "https://shariah.proaras.app/#download",
+        "https://www.proaras.app/products/sbta",
     );
     let recommended_filename = get_meta_str(store, "upd_artifact_name", "");
     let size_hint = get_meta_str(store, "upd_artifact_size", "0")
         .parse::<u64>()
         .unwrap_or(0);
-    let staged_ver = get_meta_str(store, "upd_staged_version", "");
-    let staged_path = get_meta_str(store, "upd_staged_artifact_path", "");
-    let staged_mode = get_meta_str(store, "upd_staged_install_mode", "");
+    let mut staged_ver = get_meta_str(store, "upd_staged_version", "");
+    let mut staged_path = get_meta_str(store, "upd_staged_artifact_path", "");
+    let mut staged_mode = get_meta_str(store, "upd_staged_install_mode", "");
+    if !staged_ver.trim().is_empty() && parse_semver(&staged_ver) <= cur_sem {
+        clear_staged_meta(store);
+        staged_ver.clear();
+        staged_path.clear();
+        staged_mode.clear();
+    } else if staged_ver.trim().is_empty()
+        && (!staged_path.trim().is_empty() || !staged_mode.trim().is_empty())
+    {
+        clear_staged_meta(store);
+        staged_path.clear();
+        staged_mode.clear();
+    }
 
     let dl = read_download_state();
     let ready = !dl.downloading
         && !staged_ver.trim().is_empty()
-        && parse_semver(&staged_ver) > parse_semver(&current)
+        && parse_semver(&staged_ver) > cur_sem
         && !staged_path.trim().is_empty()
         && Path::new(&staged_path).is_file();
 
@@ -1073,6 +1090,10 @@ pub fn start_update_download(
             .lock()
             .map_err(|_| "store lock unavailable".to_string())?;
         let signed = load_cached_manifest(&store, allow_local_update_test)?;
+        if parse_semver(&signed.payload.version) <= parse_semver(APP_VERSION) {
+            clear_staged_meta(&store);
+            return Err("SBTA is already up to date.".to_string());
+        }
         let exe_writable = current_exe_writable();
         let art = select_artifact_for_platform(
             &signed.payload,
@@ -1245,6 +1266,10 @@ pub fn install_staged_update(
     }
     let signed = load_cached_manifest(store, allow_local_update_test)?;
     let target_ver = signed.payload.version.clone();
+    if parse_semver(&target_ver) <= parse_semver(APP_VERSION) {
+        clear_staged_meta(store);
+        return Err("SBTA is already up to date.".to_string());
+    }
     let staged_ver = get_meta_str(store, "upd_staged_version", "");
     let staged_str = get_meta_str(store, "upd_staged_artifact_path", "");
     if staged_ver != target_ver || staged_str.trim().is_empty() {
@@ -1330,6 +1355,7 @@ pub fn install_staged_update(
             open_with_os_installer(&staged_path)?;
         }
     }
+    clear_staged_meta(store);
 
     Ok((
         ApplyUpdateResult {
@@ -1581,6 +1607,9 @@ pub fn status_json_value(view: &UpdateStatusView) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sbta_aras::ArasConfig;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn test_payload(ver: &str) -> ReleaseManifestPayload {
         ReleaseManifestPayload {
@@ -1714,5 +1743,184 @@ mod tests {
         assert!(validate_tar_listing("sbta/sbta-live\n").is_ok());
         assert!(validate_tar_listing("../evil\n").is_err());
         assert!(validate_tar_listing("/etc/passwd\n").is_err());
+    }
+
+    #[test]
+    fn same_or_older_manifest_clears_stale_staged_meta_and_rejects_redownload() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(APP_VERSION, "4.1.0");
+
+        let tmp = std::env::temp_dir().join(format!(
+            "sbta_upd_redl_test_{}_{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        fs::create_dir_all(&tmp).expect("mkdir tmp");
+        let fake_pkg = tmp.join("sbta_4.1.0_amd64.deb");
+        fs::write(&fake_pkg, b"dummy-pkg-bytes").expect("write dummy pkg");
+
+        let store = SqliteStore::open_in_memory().expect("mem store");
+
+        // 1. Stale 4.0.0 staged metadata + older latest version resets cleanly on 4.1.0 boot/status.
+        set_meta_str(&store, "upd_latest_version", "4.0.0");
+        set_meta_str(&store, "upd_staged_version", "4.0.0");
+        set_meta_str(&store, "upd_staged_artifact_path", &fake_pkg.display().to_string());
+        set_meta_str(&store, "upd_staged_install_mode", "atomic_swap");
+
+        let st_old = get_update_status(&store);
+        assert_eq!(st_old.current_version, "4.1.0");
+        assert_eq!(st_old.latest_version, "4.1.0");
+        assert!(!st_old.update_available);
+        assert!(!st_old.ready_to_install);
+        assert!(st_old.staged_version.is_empty());
+        assert_eq!(get_meta_str(&store, "upd_latest_version", ""), "4.1.0");
+        assert_eq!(get_meta_str(&store, "upd_staged_version", ""), "");
+        assert_eq!(get_meta_str(&store, "upd_staged_artifact_path", ""), "");
+        assert_eq!(get_meta_str(&store, "upd_staged_install_mode", ""), "");
+
+        // 2. Stale 4.1.0 staged metadata against a 4.1.0 manifest reports no update and clears staged meta.
+        let seed_hex = hex::encode([11u8; 32]);
+        let signed_410 = sign_manifest_payload(test_payload("4.1.0"), &seed_hex).expect("sign 4.1.0");
+        std::env::set_var("SBTA_UPDATE_PUBKEY_HEX", &signed_410.ed25519_pubkey_hex);
+        set_meta_str(
+            &store,
+            "upd_signed_manifest_json",
+            &serde_json::to_string(&signed_410).expect("json"),
+        );
+        set_meta_str(&store, "upd_latest_version", "4.1.0");
+        set_meta_str(&store, "upd_manifest_verified", "true");
+        set_meta_str(&store, "upd_staged_version", "4.1.0");
+        set_meta_str(&store, "upd_staged_artifact_path", &fake_pkg.display().to_string());
+        set_meta_str(&store, "upd_staged_install_mode", "linux_deb_pkexec");
+
+        let st_same = get_update_status(&store);
+        assert_eq!(st_same.current_version, "4.1.0");
+        assert_eq!(st_same.latest_version, "4.1.0");
+        assert!(!st_same.update_available);
+        assert!(!st_same.ready_to_install);
+        assert!(st_same.staged_version.is_empty());
+        assert_eq!(get_meta_str(&store, "upd_staged_version", ""), "");
+        assert_eq!(get_meta_str(&store, "upd_staged_artifact_path", ""), "");
+        assert_eq!(get_meta_str(&store, "upd_staged_install_mode", ""), "");
+
+        // 3. start_update_download rejects 4.1.0 manifest when running 4.1.0 and clears any staged meta.
+        set_meta_str(&store, "upd_staged_version", "4.1.0");
+        set_meta_str(&store, "upd_staged_artifact_path", &fake_pkg.display().to_string());
+        set_meta_str(&store, "upd_staged_install_mode", "atomic_swap");
+        let store_arc = Arc::new(Mutex::new(store));
+        let dl_err = start_update_download(tmp.clone(), Arc::clone(&store_arc), true)
+            .expect_err("must reject re-downloading 4.1.0");
+        assert_eq!(dl_err, "SBTA is already up to date.");
+        {
+            let g = store_arc.lock().expect("lock");
+            assert_eq!(get_meta_str(&g, "upd_staged_version", ""), "");
+            assert_eq!(get_meta_str(&g, "upd_staged_artifact_path", ""), "");
+            assert_eq!(get_meta_str(&g, "upd_staged_install_mode", ""), "");
+        }
+
+        // 4. Older manifest (4.0.0) is also rejected by start_update_download.
+        let signed_400 = sign_manifest_payload(test_payload("4.0.0"), &seed_hex).expect("sign 4.0.0");
+        {
+            let g = store_arc.lock().expect("lock");
+            set_meta_str(
+                &g,
+                "upd_signed_manifest_json",
+                &serde_json::to_string(&signed_400).expect("json"),
+            );
+        }
+        let dl_old_err = start_update_download(tmp.clone(), Arc::clone(&store_arc), true)
+            .expect_err("must reject downloading older 4.0.0");
+        assert_eq!(dl_old_err, "SBTA is already up to date.");
+
+        // 5. install_staged_update also rejects 4.1.0 and clears staged meta on valid 4.2.0 swap.
+        {
+            let g = store_arc.lock().expect("lock");
+            set_meta_str(
+                &g,
+                "upd_signed_manifest_json",
+                &serde_json::to_string(&signed_410).expect("json"),
+            );
+            set_meta_str(&g, "upd_staged_version", "4.1.0");
+            set_meta_str(&g, "upd_staged_artifact_path", &fake_pkg.display().to_string());
+            let aras = Aras::new("upd-test", 10_000_000, ArasConfig::default(), 1_796_000_000_000);
+            let inst_err = install_staged_update(&tmp, &g, &aras, true, None)
+                .expect_err("must reject installing 4.1.0 on 4.1.0");
+            assert_eq!(inst_err, "SBTA is already up to date.");
+            assert_eq!(get_meta_str(&g, "upd_staged_version", ""), "");
+        }
+
+        std::env::remove_var("SBTA_UPDATE_PUBKEY_HEX");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn install_staged_update_clears_staged_meta_immediately() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = std::env::temp_dir().join(format!(
+            "sbta_upd_inst_clear_{}_{}",
+            std::process::id(),
+            rand::random::<u32>()
+        ));
+        let pkg_stage = tmp.join("pkg_src");
+        fs::create_dir_all(&pkg_stage).expect("mkdir pkg_src");
+        fs::write(pkg_stage.join("sbta-live"), b"#!/bin/sh\necho 4.2.0\n").expect("write bin");
+        let tar_path = tmp.join("sbta-linux-x64.tar.gz");
+        let st = Command::new("tar")
+            .args(["-C"])
+            .arg(&tmp)
+            .args(["-czf"])
+            .arg(&tar_path)
+            .arg("pkg_src")
+            .status()
+            .expect("tar build");
+        assert!(st.success());
+        let tar_bytes = fs::read(&tar_path).expect("read tar");
+        let tar_sha = sha256_hex(&tar_bytes);
+
+        let mut payload = test_payload("4.2.0");
+        for a in &mut payload.artifacts {
+            if a.format == "tar.gz" {
+                a.sha256 = tar_sha.clone();
+                a.size_bytes = tar_bytes.len() as u64;
+            }
+        }
+        let seed_hex = hex::encode([13u8; 32]);
+        let signed = sign_manifest_payload(payload, &seed_hex).expect("sign 4.2.0");
+        std::env::set_var("SBTA_UPDATE_PUBKEY_HEX", &signed.ed25519_pubkey_hex);
+
+        let store = SqliteStore::open_in_memory().expect("mem store");
+        set_meta_str(
+            &store,
+            "upd_signed_manifest_json",
+            &serde_json::to_string(&signed).expect("json"),
+        );
+        set_meta_str(&store, "upd_latest_version", "4.2.0");
+        set_meta_str(&store, "upd_manifest_verified", "true");
+        set_meta_str(&store, "upd_staged_version", "4.2.0");
+        set_meta_str(&store, "upd_staged_artifact_path", &tar_path.display().to_string());
+        set_meta_str(&store, "upd_staged_install_mode", "atomic_swap");
+
+        let pre = get_update_status(&store);
+        assert!(pre.update_available);
+        assert!(pre.ready_to_install);
+
+        let target_exe = tmp.join("installed-sbta-live");
+        fs::write(&target_exe, b"old-4.1.0").expect("write old exe");
+        let aras = Aras::new("upd-swap-test", 10_000_000, ArasConfig::default(), 1_796_000_000_000);
+        let (res, plan) =
+            install_staged_update(&tmp, &store, &aras, true, Some(&target_exe)).expect("install");
+        assert!(res.ok);
+        assert_eq!(res.new_version, "4.2.0");
+        assert_eq!(plan, Some(RelaunchPlan::SelfRelaunch));
+        assert_eq!(get_meta_str(&store, "upd_staged_version", ""), "");
+        assert_eq!(get_meta_str(&store, "upd_staged_artifact_path", ""), "");
+        assert_eq!(get_meta_str(&store, "upd_staged_install_mode", ""), "");
+
+        let post = get_update_status(&store);
+        assert!(!post.ready_to_install);
+        assert!(post.staged_version.is_empty());
+
+        std::env::remove_var("SBTA_UPDATE_PUBKEY_HEX");
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

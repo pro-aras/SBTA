@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pure Rust + Bash packaging pipeline for SBTA v4.0.0.
+# Pure Rust + Bash packaging pipeline for SBTA v4.1.0.
 # Modes:
 #   ./packaging/build_packages.sh                       # Build local Linux .deb, .tar.gz, .zip
 #   ./packaging/build_packages.sh --install-local       # Also install into ~/.local/bin
@@ -95,10 +95,10 @@ sign_release_dir() {
   "version": "${VERSION}",
   "published_at_iso": "${now_iso}",
   "notes": [
-    "Redesigned SBTA with a calm, responsive 8-card Overview, refined Light, Dark, and Auto modes, privacy blur, and automatic card reflow when Zakat is toggled",
-    "Lighter, faster all-in-one desktop install that automatically removes obsolete previous engine files and large unused models during upgrade while keeping your saved records safe",
-    "Added balanced monthly capital and profit statements with one-click transfer review, exact Zakat calculation toggles, and downloadable CSV and PDF reports",
-    "Added built-in Software Updates with verified downloads, automatic pre-update backups, and encrypted portable backups to move your workspace safely between computers"
+    "Responsive desktop layout across every window width in Light, Dark, and Auto modes with zero card clipping or overlap",
+    "Direct Binance Spot Testnet and Official Live API key setup with live initial calibration, real Spot wallet balance sync, and automatic import of saved records from previous SBTA installs",
+    "Authoritative Pause and Activate controls with live confirmation safeguards while keeping real-time prices and passive market observation active",
+    "Fixed Software Updates so installed releases report Up to date cleanly without offering duplicate downloads"
   ],
   "artifacts": [${arts}
   ]

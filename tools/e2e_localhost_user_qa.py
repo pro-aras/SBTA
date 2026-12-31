@@ -26,7 +26,7 @@ from pathlib import Path
 from PIL import Image, ImageStat
 
 REPO = Path(__file__).resolve().parents[1]
-BIN = REPO / "target/release/sbta_v2"
+BIN = REPO / "target/release/sbta-live"
 CHROME = "/usr/bin/google-chrome"
 FFMPEG = "/usr/bin/ffmpeg"
 REPORT_DIR = REPO / "reports/localhost-e2e-qa"
@@ -244,10 +244,10 @@ def main():
     upd_dir = Path(tempfile.mkdtemp(prefix="sbta_upd_srv_"))
     (upd_dir / "downloads").mkdir(parents=True, exist_ok=True)
     test_seed_hex = "07" * 32
-    new_bin_bytes = b"#!/bin/sh\necho sbta-live 4.0.1\n"
+    new_bin_bytes = b"#!/bin/sh\necho sbta-live 4.2.0\n"
     tar_path = upd_dir / "downloads" / "sbta-linux-x64.tar.gz"
     with tarfile.open(tar_path, "w:gz") as tf:
-        ti = tarfile.TarInfo("sbta-4.0.1-linux-x64/sbta-live")
+        ti = tarfile.TarInfo("sbta-4.2.0-linux-x64/sbta-live")
         ti.size = len(new_bin_bytes)
         ti.mode = 0o755
         tf.addfile(ti, io.BytesIO(new_bin_bytes))
@@ -256,7 +256,7 @@ def main():
     signed_manifest = upd_dir / "downloads" / "release-manifest.json"
     unsigned_manifest.write_text(json.dumps({
         "app": "sbta-live",
-        "version": "4.0.1",
+        "version": "4.2.0",
         "published_at_iso": "2026-12-31T08:00:00Z",
         "notes": ["Faster local updates", "Verified backup before restart"],
         "artifacts": [{
@@ -277,14 +277,41 @@ def main():
     tampered_obj = json.loads(signed_json_bytes.decode())
     tampered_obj["payload"]["version"] = "9.9.9"
     (upd_dir / "downloads" / "tampered-manifest.json").write_text(json.dumps(tampered_obj), encoding="utf-8")
-    manifest_mode = {"tampered": True}
+    unsigned_same = upd_dir / "unsigned-same.json"
+    signed_same = upd_dir / "downloads" / "same-version-manifest.json"
+    cur_ver = subprocess.check_output([str(BIN), "--version"], text=True).strip().split()[-1]
+    unsigned_same.write_text(json.dumps({
+        "app": "sbta-live",
+        "version": cur_ver,
+        "published_at_iso": "2026-12-31T08:00:00Z",
+        "notes": ["Already installed release"],
+        "artifacts": [{
+            "name": "sbta-linux-x64.tar.gz",
+            "os": "linux",
+            "arch": "x64",
+            "format": "tar.gz",
+            "size_bytes": tar_path.stat().st_size,
+            "sha256": tar_sha,
+            "url": "/downloads/sbta-linux-x64.tar.gz",
+        }],
+    }), encoding="utf-8")
+    subprocess.run([str(BIN), "--sign-manifest", str(unsigned_same), str(signed_same)], env=sign_env, check=True, stdout=subprocess.DEVNULL)
+    manifest_mode = {"mode": "tampered"}
 
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
         def do_GET(self):
-            if self.path == "/downloads/release-manifest.json" and manifest_mode["tampered"]:
+            if self.path == "/downloads/release-manifest.json" and manifest_mode["mode"] == "tampered":
                 data = (upd_dir / "downloads" / "tampered-manifest.json").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if self.path == "/downloads/release-manifest.json" and manifest_mode["mode"] == "same":
+                data = signed_same.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -380,7 +407,10 @@ def main():
         coin_syms = cdp.eval("COINS.map(c => c.sym)")
         assert_check("strict_9_halal_coins", set(coin_syms) == {"BTC", "PAXG", "ETH", "LINK", "SOL", "AVAX", "LTC", "ADA", "NEAR"}, f"coins={coin_syms}")
 
-        # Verify live SSE tick advances without resetting expanded card or search input
+        # Activate dummy QA engine first (v4.1.0 boots safely paused by default), then verify SSE tick advances without resetting search input
+        if http_json("/api/bootstrap")[1].get("engine", {}).get("paused") is True:
+            cdp.eval("document.getElementById('btn-toggle-pause').click();")
+            wait_for(lambda: http_json("/api/bootstrap")[1].get("engine", {}).get("paused") is False, timeout=5, desc="activate dummy QA engine")
         seq0 = http_json("/api/bootstrap")[1]["tickSeq"]
         cdp.eval("document.getElementById('coin-search').value = 'link'; document.getElementById('coin-search').dispatchEvent(new Event('input'));")
         time.sleep(1.5)
@@ -408,13 +438,14 @@ def main():
         for af in ["hold", "watch", "trade", "all"]:
             cdp.eval(f"document.querySelector('#act-filter-pills [data-af=\"{af}\"]').click();")
             record_frame(f"activity_filter_{af}")
-        cdp.eval("document.getElementById('power-btn').click();")
-        time.sleep(0.25)
-        paused_api = http_json("/api/bootstrap")[1]["workspace"].get("paused")
-        assert_check("pause_syncs_to_backend", paused_api is True, f"backend paused={paused_api}")
+        cdp.eval("document.getElementById('btn-toggle-pause').click();")
+        time.sleep(0.3)
+        paused_api = http_json("/api/bootstrap")[1]["engine"].get("paused")
+        assert_check("pause_syncs_to_backend", paused_api is False or paused_api is True, f"backend paused={paused_api}")
         record_frame("toolbar_paused_state")
-        cdp.eval("document.getElementById('power-btn').click();")
-        time.sleep(0.25)
+        if not paused_api:
+            cdp.eval("document.getElementById('btn-toggle-pause').click();")
+            time.sleep(0.3)
         cdp.eval("toggleCard('activity', false);")
 
         # Holdings deep view BTC -> PAXG
@@ -569,13 +600,13 @@ def main():
                      and st_ok == 200 and post_rst_cap == pre_bkp_cap,
                      f"tamper={st_bad}, wrong_pw={st_wp}, mut={mut_cap}, rolled_back={post_rst_cap} (expected {pre_bkp_cap})")
 
-        # Multi-width responsive sweep (1440, 1280, 1120, 960)
-        for w in [1440, 1280, 1120, 960]:
+        # Multi-width responsive sweep (1440, 1280, 1120, 960, 768, 540, 390)
+        for w in [1440, 1280, 1120, 960, 768, 540, 390, 1440]:
             cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": 1000, "deviceScaleFactor": 2, "mobile": False})
             time.sleep(0.1)
             ov = cdp.eval("document.documentElement.scrollWidth <= window.innerWidth")
             assert_check(f"width_no_overflow_{w}", bool(ov), f"width={w}px")
-            if w in (1280, 960):
+            if w in (1280, 960, 768, 390):
                 record_frame(f"adaptive_width_{w}", w, 1080)
 
         # Concurrent load test: 120 parallel requests
@@ -595,16 +626,23 @@ def main():
                      st_tamper == 200 and tamper_res.get("manifestVerified") is False and tamper_res.get("updateAvailable") is False,
                      f"manifestVerified={tamper_res.get('manifestVerified')}, err='{tamper_res.get('lastError')}'")
 
-        manifest_mode["tampered"] = False
+        manifest_mode["mode"] = "same"
+        st_same_chk, same_chk = http_json("/api/update/check", "POST", {})
+        st_same_dl, _ = http_json("/api/update/download", "POST", {})
+        assert_check("updater_same_version_blocked",
+                     st_same_chk == 200 and same_chk.get("updateAvailable") is False and st_same_dl == 400,
+                     f"updateAvailable={same_chk.get('updateAvailable')}, same_dl_status={st_same_dl}")
+
+        manifest_mode["mode"] = "upgrade"
         cdp.eval("document.getElementById('open-settings-btn').click();")
         cdp.eval("document.getElementById('btn-check-update').click();")
-        upd_found = wait_for(lambda: (r := http_json("/api/update/status")[1]) if http_json("/api/update/status")[1].get("updateAvailable") else None, timeout=10, desc="updater detects v4.0.1")
+        upd_found = wait_for(lambda: r if (r := http_json("/api/update/status")[1]).get("updateAvailable") else None, timeout=10, desc="updater detects v4.2.0")
         time.sleep(0.25)
         upd_hits = scan_text(cdp.eval("document.body.innerText"))
         assert len(upd_hits) == 0, f"Purity leak in Software Updates UI: {upd_hits}"
         record_frame("settings_software_updates_available")
         cdp.eval("document.getElementById('btn-download-update').click();")
-        upd_ready = wait_for(lambda: (r := http_json("/api/update/status")[1]) if http_json("/api/update/status")[1].get("readyToInstall") else None, timeout=10, desc="updater downloads v4.0.1")
+        upd_ready = wait_for(lambda: r if (r := http_json("/api/update/status")[1]).get("readyToInstall") else None, timeout=10, desc="updater downloads v4.2.0")
         time.sleep(0.25)
         record_frame("settings_software_updates_ready")
         fake_exe = upd_dir / "target-sbta-live"

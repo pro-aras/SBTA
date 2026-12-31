@@ -144,7 +144,7 @@ pub fn launch_native_window(url: &str, title: &str) -> Result<&'static str, Stri
         .with_title(title)
         .with_decorations(true)
         .with_inner_size(LogicalSize::new(1420.0, 900.0))
-        .with_min_inner_size(LogicalSize::new(920.0, 620.0))
+        .with_min_inner_size(LogicalSize::new(390.0, 540.0))
         .with_resizable(true);
 
     #[cfg(target_os = "windows")]

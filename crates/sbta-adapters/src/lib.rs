@@ -3,12 +3,26 @@
 #![forbid(unsafe_code)]
 
 pub mod hardening;
+pub mod live_http;
 
 pub use hardening::{
     apply_clock_offset, auto_detect_venue, decide_ambiguous_order_retry, filter_incremental_trades,
-    parse_deposit_history, parse_public_ip_response, parse_withdraw_history, send_telegram_alert,
-    AmbiguousOrderLookup, ExchangeTradeFill, ExternalCashFlow, FeedWatchdog, RetryDecision,
-    VenueKind, VerifiedVenue, DEFAULT_FEED_STALE_MS, LIVE_BASE_URL,
+    parse_deposit_history, parse_public_ip_response, parse_withdraw_history, AmbiguousOrderLookup,
+    ExchangeTradeFill, ExternalCashFlow, FeedWatchdog, RetryDecision, VenueKind, VerifiedVenue,
+    DEFAULT_FEED_STALE_MS, LIVE_BASE_URL,
+};
+pub use live_http::{
+    base_url_for_venue, compute_atr_14_and_levels, fetch_all_approved_recent_trades,
+    fetch_approved_market_snapshots, fetch_approved_market_snapshots_with_transport,
+    fetch_outbound_ipv4, fetch_outbound_ipv4_with_transport, fetch_recent_trades,
+    fetch_recent_trades_with_transport, generate_client_order_id, is_approved_halal_pair,
+    parse_and_validate_ipv4, redact_secrets, send_telegram_alert,
+    send_telegram_alert_with_transport, submit_spot_market_order_idempotent,
+    submit_spot_market_order_idempotent_with_transport, use_env_proxy, verify_and_fetch_account,
+    verify_and_fetch_account_with_transport, ApprovedCoinMarketSnapshot, ExchangeTransport,
+    ReqwestTransport, SpotAssetBalance, SpotMarketOrderOutcome, SpotMarketOrderRequest,
+    SpotOrderExecutionReceipt, VerifiedSpotAccount, APPROVED_HALAL_SYMBOLS, AWS_CHECKIP_URL,
+    DEFAULT_HTTP_TIMEOUT_SECS, IPIFY_IPV4_URL,
 };
 
 use hmac::{Hmac, Mac};
