@@ -1574,7 +1574,7 @@ fn build_snapshot_json(
     let rot = ["BTC", "LINK", "SOL", "PAXG"];
     let tsym = rot[(st.tick_seq as usize) % rot.len()];
     let ticker_label = if let Some(q) = st.quotes.get(tsym).or_else(|| st.quotes.get("BTC")) {
-        let px = (q.price_micro as f64) / 1_000_000.0;
+        let px_fmt = format_micro_usd(q.price_micro);
         let prefix = match st.venue {
             VenueMode::Live => "Live",
             VenueMode::Testnet => {
@@ -1585,7 +1585,7 @@ fn build_snapshot_json(
                 }
             }
         };
-        format!("{prefix} · {} ${px:.2}", q.sym)
+        format!("{prefix} · {} {px_fmt}", q.sym)
     } else {
         match st.venue {
             VenueMode::Live => "Live · Connecting feed".to_string(),
@@ -1691,6 +1691,141 @@ fn build_snapshot_json(
     root.insert("unreadNotificationsCount".to_string(), json!(unread_count));
     root.insert("flows".to_string(), flows_val);
     root.insert("coins".to_string(), Value::Array(coins_json));
+    // Real equity history series from SQLite WAL (downsampled evenly up to 48 points, preserving first & last).
+    let raw_eq = st.store.list_equity_curve(&st.era, 600).unwrap_or_default();
+    let equity_curve_json: Vec<Value> = if raw_eq.len() > 48 {
+        let step = (raw_eq.len() - 1) as f64 / 47.0;
+        (0..48)
+            .map(|i| {
+                let idx = ((i as f64) * step).round() as usize;
+                let r = &raw_eq[idx.min(raw_eq.len() - 1)];
+                json!({
+                    "tsMs": r.ts_ms,
+                    "equityUsd": (r.equity_micro as f64) / 1_000_000.0,
+                    "netCapitalUsd": (r.net_capital_micro as f64) / 1_000_000.0
+                })
+            })
+            .collect()
+    } else {
+        raw_eq
+            .iter()
+            .map(|r| {
+                json!({
+                    "tsMs": r.ts_ms,
+                    "equityUsd": (r.equity_micro as f64) / 1_000_000.0,
+                    "netCapitalUsd": (r.net_capital_micro as f64) / 1_000_000.0
+                })
+            })
+            .collect()
+    };
+
+    // Real rolling forecast calibration history from SQLite `journal_log` (consumer-safe keys, no plumbing labels).
+    let raw_outcomes = st.store.list_outcome_journal(&st.era, 180).unwrap_or_default();
+    let mut parsed_out: Vec<(i64, f64, f64, f64, f64, bool)> = Vec::with_capacity(raw_outcomes.len());
+    for entry in &raw_outcomes {
+        if let Some(v) = entry.data.as_ref() {
+            let rn = v.get("realized_net_bps").and_then(|x| x.as_f64());
+            let pn = v.get("final_pred_bps").and_then(|x| x.as_f64());
+            let pu = v.get("p_up_net").and_then(|x| x.as_f64());
+            if let (Some(rn), Some(pn), Some(pu)) = (rn, pn, pu) {
+                let y = if rn > 0.0 { 1.0 } else { 0.0 };
+                let score = (pu - y) * (pu - y);
+                let err_abs = (pn - rn).abs();
+                let dir_ok = v
+                    .get("correct_direction")
+                    .and_then(|x| x.as_bool())
+                    .unwrap_or((pn > 0.0) == (rn > 0.0));
+                parsed_out.push((entry.ts_ms as i64, rn, pn, score, err_abs, dir_ok));
+            }
+        }
+    }
+    let out_n = parsed_out.len();
+    let pos_forecasts = parsed_out.iter().filter(|x| x.2 > 0.0).count();
+    let hit_count = parsed_out.iter().filter(|x| x.5).count();
+    let pos_realized = parsed_out.iter().filter(|x| x.1 > 0.0).count();
+    let base_rate = if out_n > 0 { pos_realized as f64 / out_n as f64 } else { 0.5 };
+    let base_align = if out_n > 0 {
+        parsed_out
+            .iter()
+            .map(|x| {
+                let y = if x.1 > 0.0 { 1.0 } else { 0.0 };
+                (base_rate - y) * (base_rate - y)
+            })
+            .sum::<f64>()
+            / out_n as f64
+    } else {
+        0.25
+    };
+    let avg_align = if out_n > 0 {
+        parsed_out.iter().map(|x| x.3).sum::<f64>() / out_n as f64
+    } else {
+        0.25
+    };
+    let avg_err_abs = if out_n > 0 {
+        parsed_out.iter().map(|x| x.4).sum::<f64>() / out_n as f64
+    } else {
+        0.0
+    };
+    let win = 16usize;
+    let rolling_all: Vec<Value> = (0..out_n)
+        .map(|i| {
+            let lo = i.saturating_sub(win - 1);
+            let slice = &parsed_out[lo..=i];
+            let m = slice.len().max(1) as f64;
+            let a = slice.iter().map(|x| x.3).sum::<f64>() / m;
+            let e = slice.iter().map(|x| x.4).sum::<f64>() / m;
+            json!({
+                "idx": i + 1,
+                "tsMs": parsed_out[i].0,
+                "alignmentScore": (a * 10000.0).round() / 10000.0,
+                "errorAbs": (e * 100.0).round() / 100.0
+            })
+        })
+        .collect();
+    let rolling_sampled: Vec<Value> = if rolling_all.len() > 28 {
+        let step = (rolling_all.len() - 1) as f64 / 27.0;
+        (0..28)
+            .map(|i| rolling_all[((i as f64) * step).round() as usize].clone())
+            .collect()
+    } else {
+        rolling_all
+    };
+    let learning_history_json = json!({
+        "count": out_n,
+        "positiveForecasts": pos_forecasts,
+        "hitRatePct": if out_n > 0 { (hit_count as f64 / out_n as f64 * 1000.0).round() / 10.0 } else { 0.0 },
+        "avgAlignmentScore": (avg_align * 10000.0).round() / 10000.0,
+        "baseAlignmentScore": (base_align * 10000.0).round() / 10000.0,
+        "avgErrorAbs": (avg_err_abs * 100.0).round() / 100.0,
+        "rolling": rolling_sampled
+    });
+
+    // Deduped fills list for single-source-of-truth Trades badge & rows
+    let raw_fills = st.store.list_fills(&st.era, 40).unwrap_or_default();
+    let recent_fills_json: Vec<Value> = raw_fills
+        .iter()
+        .map(|f| {
+            let base = f.symbol.strip_suffix("USDT").unwrap_or(&f.symbol);
+            json!({
+                "fillId": f.fill_id,
+                "tsMs": f.ts_ms,
+                "sym": base,
+                "side": f.side,
+                "qty": (f.qty_micro as f64) / 1_000_000.0,
+                "price": (f.price_micro as f64) / 1_000_000.0,
+                "usd": (f.gross_micro as f64) / 1_000_000.0,
+                "feeUsd": (f.fee_micro as f64) / 1_000_000.0,
+                "reason": clean_ui_text(&f.reason),
+                "isCurrentSession": f.client_order_id.is_some()
+                    || f.reason.starts_with("Calibrated Halal")
+                    || f.reason.starts_with("Synced exchange")
+            })
+        })
+        .collect();
+
+    root.insert("equityCurve".to_string(), Value::Array(equity_curve_json));
+    root.insert("learningHistory".to_string(), learning_history_json);
+    root.insert("recentFills".to_string(), Value::Array(recent_fills_json));
     root.insert("months".to_string(), Value::Object(months_map));
     root.insert("zakat".to_string(), json!(zakat_rep));
     root.insert("learning".to_string(), learning_val);
@@ -2309,7 +2444,7 @@ async fn run_calibration_and_sync(
                     .unwrap_or((tf.price_micro as f64) / 1_000_000.0);
                 (((tf.commission_micro as f64) / 1_000_000.0) * px * 1_000_000.0).round() as i64
             };
-            let _ = st.store.insert_fill(
+            let _ = st.store.insert_fill_deduped(
                 &era,
                 &LedgerFillRow {
                     era: era.clone(),
@@ -2983,7 +3118,7 @@ fn record_executed_order(
     let fill_id = (now_ms.max(1) as u64)
         .saturating_mul(100)
         .saturating_add(st.orders_executed % 100);
-    let _ = st.store.insert_fill(
+    let _ = st.store.insert_fill_deduped(
         era,
         &LedgerFillRow {
             era: era.to_string(),
@@ -5193,6 +5328,8 @@ pub fn setup_shared_state(cfg: &DaemonConfig) -> Result<(SharedState, u64), Stri
     if !cfg.seed_dummy_qa {
         let _ = migrate_v1_for_data_dir(&cfg.data_dir, &mut store, &vault, None);
         let _ = store.normalize_paper_era();
+        let _ = store.dedupe_duplicate_local_fills("paper");
+        let _ = store.dedupe_duplicate_local_fills("live");
     }
     let _sweep = sweep_legacy_v1_artifacts(&cfg.data_dir);
 

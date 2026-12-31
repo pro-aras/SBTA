@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 pub const FEATURE_DIM: usize = 24;
 pub const MIN_FEATURE_BARS: usize = 21;
-pub const FEATURE_VERSION: &str = "cfi-features-v0.3";
+pub const FEATURE_VERSION: &str = "cfi-features-v0.4";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FeatureFrame {
@@ -47,12 +47,8 @@ fn std_dev(xs: &[f64]) -> f64 {
     v.max(0.0).sqrt()
 }
 
-fn bar_z_returns(history: &[Bar], max_ts: u64, strictly_before: bool) -> Option<(f64, f64)> {
-    let idx = if strictly_before {
-        history.iter().rposition(|b| b.close_time_ms < max_ts)?
-    } else {
-        history.iter().rposition(|b| b.close_time_ms <= max_ts)?
-    };
+fn bar_panel_summary(history: &[Bar], max_ts: u64) -> Option<(f64, f64, f64, f64)> {
+    let idx = history.iter().rposition(|b| b.close_time_ms <= max_ts)?;
     if idx + 1 < MIN_FEATURE_BARS {
         return None;
     }
@@ -66,12 +62,37 @@ fn bar_z_returns(history: &[Bar], max_ts: u64, strictly_before: bool) -> Option<
         }
         lrs[i - 1] = (c1 / c0).ln();
     }
-    let sigma = std_dev(&lrs).max(2.5e-4);
+    let vol20 = std_dev(&lrs);
+    let vol10 = std_dev(&lrs[10..]);
+    let inv_4ln2 = 1.0 / (4.0 * std::f64::consts::LN_2);
+    let pk_var10: f64 = h[11..]
+        .iter()
+        .map(|b| {
+            let hl = (b.high / b.low).max(1.0).ln();
+            hl * hl * inv_4ln2
+        })
+        .sum::<f64>()
+        / 10.0;
+    let pk_vol10 = pk_var10.max(0.0).sqrt();
+    let sigma = (0.5 * (vol20 + pk_vol10)).max(2.5e-4);
+
     let r1_z = (lrs[MIN_FEATURE_BARS - 2] / (2.0 * sigma)).tanh();
     let c_now = h[MIN_FEATURE_BARS - 1].close;
-    let c_3 = h[MIN_FEATURE_BARS - 4].close;
-    let r3_z = ((c_now / c_3).ln() / (3.464 * sigma)).tanh();
-    Some((r1_z, r3_z))
+    let c_2 = h[MIN_FEATURE_BARS - 3].close;
+    let r2_z = ((c_now / c_2).ln() / (2.828 * sigma)).tanh();
+    let pk_exp = if vol10 > 1e-9 {
+        (pk_vol10 / vol10 - 1.0).tanh()
+    } else {
+        0.0
+    };
+    let log_vols: Vec<f64> = h[11..]
+        .iter()
+        .map(|b| (1.0 + b.volume.max(0.0)).ln())
+        .collect();
+    let lv_mean = mean(&log_vols);
+    let lv_sd = std_dev(&log_vols).max(0.10);
+    let lv_z = (0.5 * (log_vols[log_vols.len() - 1] - lv_mean) / lv_sd).tanh();
+    Some((r1_z, r2_z, pk_exp, lv_z))
 }
 
 /// Computes single-symbol 24-channel features (cross-coin slots 20..24 default to 0.0).
@@ -274,39 +295,32 @@ pub fn compute_panel_features(
     let r16_z = r16 / (8.0 * sigma_ref);
     let vernier_4_16_z = (r4_z - 0.5 * r16_z).tanh();
 
-    // Channels 20..24: Strictly causal cross-coin panel & leader-lag context (`Pao GMN`)
+    // Channels 20..24: 100% symmetric, PermutedWire-invariant cross-coin panel context
+    // (zero hardcoded ticker privilege; directed lead-lag is learned online in `ContinuousFlowCore`).
     let mut panel_r1s = Vec::new();
-    let mut panel_r3s = Vec::new();
-    let mut leader_lag1_z = 0.0_f64;
-    let mut has_leader = false;
-    let mut lag_r1_fallback = Vec::new();
+    let mut panel_r2s = Vec::new();
+    let mut panel_pks = Vec::new();
+    let mut panel_lvs = Vec::new();
 
-    for (sym, hist) in panel_bars {
-        if let Some((pr1, pr3)) = bar_z_returns(hist, current_close_ts, false) {
+    for hist in panel_bars.values() {
+        if let Some((pr1, pr2, ppk, plv)) = bar_panel_summary(hist, current_close_ts) {
             panel_r1s.push(pr1);
-            panel_r3s.push(pr3);
-        }
-        if let Some((lr1, _)) = bar_z_returns(hist, current_close_ts, true) {
-            if sym == "BTCUSDT" {
-                leader_lag1_z = lr1;
-                has_leader = true;
-            }
-            lag_r1_fallback.push(lr1);
+            panel_r2s.push(pr2);
+            panel_pks.push(ppk);
+            panel_lvs.push(plv);
         }
     }
 
-    let (panel_ret1_z, rel_resid3_z, panel_disp_z) = if panel_r1s.len() >= 2 {
-        let m1 = mean(&panel_r1s);
-        let m3 = mean(&panel_r3s);
+    let (panel_pk_exp_z, panel_vol_surge_z, rel_ret2_z, panel_disp_z) = if panel_r1s.len() >= 2 {
+        let m_pk = mean(&panel_pks).clamp(-1.0, 1.0);
+        let m_lv = mean(&panel_lvs).clamp(-1.0, 1.0);
+        let m_r2 = mean(&panel_r2s);
+        let rel2 = ((ret_2_z - m_r2) * 1.4).tanh();
         let disp = (std_dev(&panel_r1s) * 2.0 - 0.35).tanh();
-        let resid = ((ret_3_z - m3) * 1.4).tanh();
-        (m1.clamp(-1.0, 1.0), resid, disp)
+        (m_pk, m_lv, rel2, disp)
     } else {
-        (0.0, 0.0, 0.0)
+        (0.0, 0.0, 0.0, 0.0)
     };
-    if !has_leader && !lag_r1_fallback.is_empty() {
-        leader_lag1_z = mean(&lag_r1_fallback).clamp(-1.0, 1.0);
-    }
     let _ = symbol;
 
     let phi = vec![
@@ -330,9 +344,9 @@ pub fn compute_panel_features(
         gk_last,
         amihud_illiq_z,
         vernier_4_16_z,
-        panel_ret1_z,
-        leader_lag1_z,
-        rel_resid3_z,
+        panel_pk_exp_z,
+        panel_vol_surge_z,
+        rel_ret2_z,
         panel_disp_z,
     ];
     if phi.len() != FEATURE_DIM || phi.iter().any(|v| !v.is_finite()) {
@@ -431,7 +445,39 @@ mod tests {
         let a = compute_panel_features("ETHUSDT", &eth[..25], &p1, ts_cut, None).expect("p1");
         let b = compute_panel_features("ETHUSDT", &eth[..25], &p2, ts_cut, None).expect("p2");
         assert_eq!(a.phi, b.phi);
-        assert!(a.phi[20].abs() > 0.0 || a.phi[21].abs() > 0.0);
+        assert!(a.phi[20].abs() > 0.0 || a.phi[22].abs() > 0.0 || a.phi[23].abs() > 0.0);
+    }
+
+    #[test]
+    fn panel_features_are_strictly_permuted_wire_invariant() {
+        let s_a = series(28, 0.45, 0.25);
+        let s_b = series(28, -0.15, 0.55);
+        let s_c = series(28, 0.20, 0.35);
+        let ts_cut = s_a[25].close_time_ms;
+
+        let mut p_orig = BTreeMap::new();
+        p_orig.insert("BTCUSDT".to_string(), s_a.clone());
+        p_orig.insert("ETHUSDT".to_string(), s_b.clone());
+        p_orig.insert("SOLUSDT".to_string(), s_c.clone());
+
+        // Relabel wires via cyclic permutation: BTC -> LINK, ETH -> BTC, SOL -> AVAX
+        let mut p_perm = BTreeMap::new();
+        p_perm.insert("LINKUSDT".to_string(), s_a.clone());
+        p_perm.insert("BTCUSDT".to_string(), s_b.clone());
+        p_perm.insert("AVAXUSDT".to_string(), s_c.clone());
+
+        let f_orig =
+            compute_panel_features("ETHUSDT", &s_b[..26], &p_orig, ts_cut, None).expect("orig");
+        let f_perm =
+            compute_panel_features("BTCUSDT", &s_b[..26], &p_perm, ts_cut, None).expect("perm");
+        for j in 0..FEATURE_DIM {
+            assert!(
+                (f_orig.phi[j] - f_perm.phi[j]).abs() < 1e-12,
+                "PermutedWire mismatch on channel {j}: {} vs {}",
+                f_orig.phi[j],
+                f_perm.phi[j]
+            );
+        }
     }
 
     #[test]

@@ -43,8 +43,8 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const UPDATE_LAW_CFI: &str = "Huberized regime drift + overlap-discounted OU-Kalman readout + plateau-gated OpenFrozenBathAtlas + zero-prior Laplace-RLS calibrator; updated strictly at outcome maturity";
-const FORMULA_VERSION: &str = "aras-cfi-v0.3";
+const UPDATE_LAW_CFI: &str = "Sherman-Morrison overlap-discounted OU-Kalman readout + Basal/Apical CUSUM OpenFrozenBathAtlas + PermutedWire cross-coin adjacency + Student-t Laplace-RLS calibrator; updated strictly at outcome maturity";
+const FORMULA_VERSION: &str = "aras-cfi-v0.4";
 const PARAM_ID_DEFAULT: &str = "cfi_readout_w_out";
 /// Bounded in-slab ring capacities keeping `ARASCFI2` strictly < 4 MB forever.
 /// Full append-only history is persisted durably in SQLite WAL (`sbta-store`).
@@ -104,8 +104,8 @@ impl Default for ArasConfig {
             min_history_bars: MIN_FEATURE_BARS,
             max_history_bars: 240,
             predictor_id: PARAM_ID_DEFAULT.to_string(),
-            rls_w_min: -25.0,
-            rls_w_max: 25.0,
+            rls_w_min: -45.0,
+            rls_w_max: 45.0,
             predictor_decay_half_life_ms: 14 * 24 * 3600 * 1000,
             belief_half_life_ms: 2 * 3600 * 1000,
             score_lambda: 0.25,
@@ -345,6 +345,7 @@ impl Aras {
         flow_cfg.in_dim = crate::features::FEATURE_DIM;
         flow_cfg.seed = config.flow_seed;
         flow_cfg.atlas_enabled = config.atlas_enabled && config.memory_enabled;
+        flow_cfg.horizon_bars = config.horizon_bars.max(1);
         let flow = ContinuousFlowCore::new_with_yoked(flow_cfg, config.yoked_shuffle_seed);
 
         let mut params = ParamRegistry::new();
@@ -947,8 +948,10 @@ impl Aras {
                     .unwrap_or((0.0, 0));
                 let sem = self.memory.semantic_recall(symbol, dominant_atom);
                 // Blend open-head atlas residual with strongly shrunk episodic/semantic refinements
-                // without ever exceeding the residualized envelope.
-                let aux = 0.03 * case.residual_bps + 0.02 * proto_bps + 0.03 * sem.residual_bps;
+                // discounted by Sherman-Morrison cross-coin correlation multiplier (zero double-counting).
+                let cross_div = self.flow.cross_correlation_multiplier().max(1.0);
+                let aux = (0.03 * case.residual_bps + 0.02 * proto_bps + 0.03 * sem.residual_bps)
+                    / cross_div;
                 let total_mem = clamp(flow_pred.atlas_residual_bps + aux, -80.0, 80.0);
                 (
                     total_mem,
@@ -2097,6 +2100,7 @@ impl Aras {
         let mut flow_cfg = self.flow.cfg.clone();
         flow_cfg.seed = self.config.flow_seed;
         flow_cfg.atlas_enabled = self.config.atlas_enabled && self.config.memory_enabled;
+        flow_cfg.horizon_bars = self.config.horizon_bars.max(1);
         self.flow =
             ContinuousFlowCore::new_with_yoked(flow_cfg, self.config.yoked_shuffle_seed);
         if let Some(rec) = self.params.get_mut(&self.config.predictor_id) {
@@ -2119,6 +2123,7 @@ impl Aras {
         let mut flow_cfg = self.flow.cfg.clone();
         flow_cfg.seed = cfg.flow_seed;
         flow_cfg.atlas_enabled = cfg.atlas_enabled && cfg.memory_enabled;
+        flow_cfg.horizon_bars = cfg.horizon_bars.max(1);
         self.flow = ContinuousFlowCore::new_with_yoked(flow_cfg, cfg.yoked_shuffle_seed);
         if let Some(rec) = self.params.get_mut(&cfg.predictor_id) {
             rec.value = self.flow.w_out.clone();

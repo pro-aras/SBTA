@@ -13,13 +13,36 @@
 //        variance R_t matched to live aleatoric variance), Stream-X bounded plasticity, Continual
 //        Backpropagation (CBP) dead-unit recycling, and online logistic tail calibration.
 
+use crate::calibration::{student_t_cdf, student_t_pdf, student_t_scale};
 use crate::types::clamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const SKIP_DIM: usize = 24;
 const NEWBORN_PRIOR_SIGMA_BPS: f64 = 95.0;
+const DEFAULT_STUDENT_T_DF: f64 = 4.5;
+const DEFAULT_PANEL_CORR: f64 = 0.50;
 const COPRIME_HARMONICS: [f64; 8] = [1.0, 3.0, 7.0, 13.0, 29.0, 53.0, 97.0, 181.0];
+
+fn default_student_t_df() -> f64 {
+    DEFAULT_STUDENT_T_DF
+}
+
+fn default_panel_corr() -> f64 {
+    DEFAULT_PANEL_CORR
+}
+
+fn default_one() -> f64 {
+    1.0
+}
+
+fn default_half() -> f64 {
+    0.5
+}
+
+fn default_horizon_bars_cfg() -> u32 {
+    3
+}
 
 #[inline]
 fn sigmoid(x: f64) -> f64 {
@@ -277,6 +300,10 @@ pub struct AtlasRegimeExpert {
     pub up_sum: f64,
     pub eff_count: f64,
     pub total_routed: u64,
+    #[serde(default)]
+    pub cusum_pos: f64,
+    #[serde(default)]
+    pub cusum_neg: f64,
 }
 
 impl AtlasRegimeExpert {
@@ -287,13 +314,15 @@ impl AtlasRegimeExpert {
             up_sum: 0.0,
             eff_count: 0.0,
             total_routed: 0,
+            cusum_pos: 0.0,
+            cusum_neg: 0.0,
         }
     }
 
     #[inline]
     pub fn residual_drift_bps(&self) -> f64 {
-        // Surprise-gated dendritic plateau expert with disciplined Empirical-Bayes shrinkage.
-        clamp(self.resid_sum / (self.eff_count + 60.0), -6.0, 6.0)
+        // Two-compartment Basal/Apical plateau expert with Empirical-Bayes shrinkage.
+        clamp(self.resid_sum / (self.eff_count + 85.0), -5.0, 5.0)
     }
 
     #[inline]
@@ -312,16 +341,28 @@ impl AtlasRegimeExpert {
         )
     }
 
-    pub fn update(&mut self, alpha: f64, e_base: f64, vr_inst: f64, y_up: f64) {
+    pub fn update(&mut self, alpha: f64, e_base: f64, h_vol: f64, vr_inst: f64, y_up: f64) {
         if !alpha.is_finite() || alpha <= 1e-6 || !e_base.is_finite() || !vr_inst.is_finite() {
             return;
         }
-        // Surprise-gated dendritic plateau plasticity (Yaeger & Harnett, Nature 2026):
-        // gently amplifies adaptation on structural regime shifts while damping flat noise.
-        let plateau_gate = clamp(0.45 + 0.35 * vr_inst.clamp(0.0, 6.0), 0.35, 2.00);
+        let hv = h_vol.max(5.0);
+        // Basal compartment: Huber-clipped standardized innovation suppresses isolated 1-bar wicks.
+        let z_innov = clamp(e_base / hv, -4.5, 4.5);
+        let z_basal = 2.5 * (z_innov / 2.5).tanh();
+        let e_basal = hv * z_basal;
+        // Apical compartment: persistent signed CUSUM surprise detector opens dendritic plateau
+        // gate strictly on sustained directional regime shifts while damping stationary chop.
+        self.cusum_pos = clamp(0.95 * self.cusum_pos + alpha * (z_basal - 0.35), 0.0, 5.0);
+        self.cusum_neg = clamp(0.95 * self.cusum_neg + alpha * (-z_basal - 0.35), 0.0, 5.0);
+        let apical_surprise = self.cusum_pos.max(self.cusum_neg);
+        let plateau_gate = 0.25 + 1.75 * sigmoid(2.2 * (apical_surprise - 1.35));
+        if apical_surprise > 2.4 {
+            self.cusum_pos *= 0.5;
+            self.cusum_neg *= 0.5;
+        }
         let a_eff = alpha * plateau_gate;
         let decay = (1.0 - 0.008 * a_eff).clamp(0.96, 1.0);
-        self.resid_sum = decay * self.resid_sum + a_eff * e_base;
+        self.resid_sum = decay * self.resid_sum + a_eff * e_basal;
         self.vr_sum = decay * self.vr_sum + alpha * vr_inst.clamp(0.05, 16.0);
         self.up_sum = decay * self.up_sum + alpha * clamp(y_up, 0.0, 1.0);
         self.eff_count = decay * self.eff_count + alpha;
@@ -535,7 +576,17 @@ impl OpenFrozenBathAtlas {
         h = hash_f64_slice(h, &self.bath_logvar_w);
         for (a, ex) in self.atoms.iter().zip(self.experts.iter()) {
             h = hash_f64_slice(h, a);
-            h = hash_f64_slice(h, &[ex.resid_sum, ex.vr_sum, ex.up_sum, ex.eff_count]);
+            h = hash_f64_slice(
+                h,
+                &[
+                    ex.resid_sum,
+                    ex.vr_sum,
+                    ex.up_sum,
+                    ex.eff_count,
+                    ex.cusum_pos,
+                    ex.cusum_neg,
+                ],
+            );
         }
         h
     }
@@ -548,6 +599,14 @@ pub struct SymbolStreamState {
     pub kda_s: Vec<f64>,
     pub prev_z: Vec<f64>,
     pub has_prev: bool,
+    #[serde(default)]
+    pub bar_seq: u64,
+    #[serde(default)]
+    pub last_x_bar: Vec<f64>,
+    #[serde(default)]
+    pub last_h: Vec<f64>,
+    #[serde(default)]
+    pub lag_slots: [(u64, f64, f64); 2],
 }
 
 impl SymbolStreamState {
@@ -557,6 +616,10 @@ impl SymbolStreamState {
             kda_s: vec![0.0; kda_dim * kda_dim],
             prev_z: vec![0.0; lat_dim],
             has_prev: false,
+            bar_seq: 0,
+            last_x_bar: Vec::new(),
+            last_h: Vec::new(),
+            lag_slots: [(0, 0.0, 0.0); 2],
         }
     }
 }
@@ -573,6 +636,8 @@ pub struct FlowCoreConfig {
     pub stream_lr: f64,
     pub seed: u64,
     pub atlas_enabled: bool,
+    #[serde(default = "default_horizon_bars_cfg")]
+    pub horizon_bars: u32,
 }
 
 impl Default for FlowCoreConfig {
@@ -588,6 +653,7 @@ impl Default for FlowCoreConfig {
             stream_lr: 0.015,
             seed: 2026_1230,
             atlas_enabled: true,
+            horizon_bars: 3,
         }
     }
 }
@@ -604,11 +670,17 @@ pub struct FlowMetricsSummary {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub struct FlowEpisodeSnapshot {
+    #[serde(default)]
+    pub symbol: String,
+    #[serde(default)]
+    pub stream_seq: u64,
     pub x_bar: Vec<f64>,
     pub z: Vec<f64>,
     pub ctx: Vec<f64>,
     pub h: Vec<f64>,
     pub psi: Vec<f64>,
+    #[serde(default)]
+    pub lead_signals: Vec<(String, [f64; 2])>,
     pub base_gross_bps: f64,
     pub pred_gross_bps: f64,
     pub pred_net_bps: f64,
@@ -673,7 +745,7 @@ pub struct ContinuousFlowCore {
     pub p_prior_intercept: f64,
     pub p_prior_diag: f64,
 
-    // Out-of-sample global variance, base up-rate & honest zero-prior logistic calibration weights
+    // Out-of-sample global variance, base up-rate & honest zero-prior Student-t calibration weights
     pub global_var_bps2: f64,
     pub early_e2_sum: f64,
     pub global_up_rate: f64,
@@ -684,6 +756,24 @@ pub struct ContinuousFlowCore {
     pub w_prob: Vec<f64>,
     #[serde(default)]
     pub p_prob_diag: Vec<f64>,
+    #[serde(default = "default_student_t_df")]
+    pub student_t_df: f64,
+    #[serde(default)]
+    pub mkt_fast_bps: f64,
+    #[serde(default)]
+    pub mkt_bias_integ: f64,
+    #[serde(default)]
+    pub t_score_mean_ema: f64,
+    #[serde(default = "default_panel_corr")]
+    pub panel_corr_ema: f64,
+    #[serde(default = "default_one")]
+    pub panel_var_ema: f64,
+    #[serde(default = "default_half")]
+    pub panel_cov_ema: f64,
+    #[serde(default)]
+    pub cohort_std_resids: BTreeMap<String, (u64, f64)>,
+    #[serde(default)]
+    pub cross_adj: BTreeMap<String, [f64; 2]>,
 
     // Optional Yoked / Outcome-Shuffled donor ring buffer (used only when yoked_shuffle_seed is set)
     pub yoked_rng: Option<FlowRng>,
@@ -745,12 +835,22 @@ impl ContinuousFlowCore {
         let w_kda_beta = sparse_init(&mut rng, 1, lat_d, 0.3 * kda_scale, 1.0);
 
         let p_prior_intercept = 0.0;
-        let p_prior_diag = 0.0006;
+        let p_prior_diag = 0.0022;
         let mut p_cov = vec![0.0; psi_dim * psi_dim];
         p_cov[0] = p_prior_intercept;
         for i in 1..psi_dim {
-            p_cov[i * psi_dim + i] = p_prior_diag;
+            let diag_i = if i <= skip_d {
+                p_prior_diag
+            } else {
+                p_prior_diag * 0.25
+            };
+            p_cov[i * psi_dim + i] = diag_i;
         }
+
+        let mut p_prob_diag = vec![1.0 / 520.0; 3 + in_d];
+        p_prob_diag[0] = 1.0 / 80.0; // zero-centered intercept prior
+        p_prob_diag[1] = 0.45; // centered Student-t t_score slope prior (birth 0.0)
+        p_prob_diag[2] = 0.035; // log-volatility conditioning slope prior
 
         let mut w_enc_init = sparse_init(&mut rng, lat_d, in_d, enc_scale * 0.35, 0.70);
         for i in 0..lat_d.min(in_d) {
@@ -793,7 +893,16 @@ impl ContinuousFlowCore {
             cal_bias: 0.0,
             cal_logvol: 0.0,
             w_prob: vec![0.0; in_d],
-            p_prob_diag: vec![1.0 / 160.0; 3 + in_d],
+            p_prob_diag,
+            student_t_df: DEFAULT_STUDENT_T_DF,
+            mkt_fast_bps: 0.0,
+            mkt_bias_integ: 0.0,
+            t_score_mean_ema: 0.0,
+            panel_corr_ema: DEFAULT_PANEL_CORR,
+            panel_var_ema: 1.0,
+            panel_cov_ema: DEFAULT_PANEL_CORR,
+            cohort_std_resids: BTreeMap::new(),
+            cross_adj: BTreeMap::new(),
             yoked_rng: yoked_seed.map(FlowRng::new),
             yoked_pool: Vec::new(),
             yoked_cursor: 0,
@@ -837,11 +946,35 @@ impl ContinuousFlowCore {
                 self.cal_beta,
                 self.cal_bias,
                 self.cal_logvol,
+                self.student_t_df,
+                self.mkt_fast_bps,
+                self.mkt_bias_integ,
+                self.t_score_mean_ema,
+                self.panel_corr_ema,
+                self.panel_var_ema,
+                self.panel_cov_ema,
             ],
         );
+        for &(seq, val) in self.cohort_std_resids.values() {
+            h = hash_u64(h, seq);
+            h = hash_f64_slice(h, &[val]);
+        }
+        for (pair_key, weights) in &self.cross_adj {
+            for &b in pair_key.as_bytes() {
+                h = hash_u64(h, b as u64);
+            }
+            h = hash_f64_slice(h, weights);
+        }
         h = self.atlas.hash(h);
         for st in self.streams.values() {
             h = hash_f64_slice(h, &st.kda_s);
+            h = hash_f64_slice(h, &st.last_x_bar);
+            h = hash_f64_slice(h, &st.last_h);
+            for &(sq, r1, ofi) in &st.lag_slots {
+                h = hash_u64(h, sq);
+                h = hash_f64_slice(h, &[r1, ofi]);
+            }
+            h = hash_u64(h, st.bar_seq);
         }
         h = hash_u64(h, self.units_recycled);
         hash_u64(h, self.plastic_updates)
@@ -870,14 +1003,37 @@ impl ContinuousFlowCore {
         self.cal_logvol = 0.0;
         self.w_prob.fill(0.0);
         self.p_prob_diag.fill(0.0);
+        self.student_t_df = DEFAULT_STUDENT_T_DF;
+        self.mkt_fast_bps = 0.0;
+        self.mkt_bias_integ = 0.0;
+        self.t_score_mean_ema = 0.0;
+        self.panel_corr_ema = DEFAULT_PANEL_CORR;
+        self.panel_var_ema = 1.0;
+        self.panel_cov_ema = DEFAULT_PANEL_CORR;
+        self.cohort_std_resids.clear();
+        self.cross_adj.clear();
         self.atlas.lesion();
         for st in self.streams.values_mut() {
             st.kda_s.fill(0.0);
             st.h_ssm.fill(0.0);
             st.prev_z.fill(0.0);
+            st.last_x_bar.clear();
+            st.last_h.clear();
+            st.lag_slots = [(0, 0.0, 0.0); 2];
             st.has_prev = false;
+            st.bar_seq = 0;
         }
         self.last_active_top_k = 0;
+    }
+
+    /// Current Sherman-Morrison cross-sectional correlation inflation factor `1 + (M_active - 1) * rho`.
+    pub fn cross_correlation_multiplier(&self) -> f64 {
+        let m_active = self.streams.len().max(1);
+        if m_active > 1 {
+            1.0 + ((m_active - 1) as f64) * self.panel_corr_ema.max(0.0)
+        } else {
+            1.0
+        }
     }
 
     pub fn metrics(&self, used_state_bytes: usize) -> FlowMetricsSummary {
@@ -1104,6 +1260,12 @@ impl ContinuousFlowCore {
             normalize_in_place(&mut q_vec);
 
             if plastic {
+                st.bar_seq = st.bar_seq.saturating_add(1);
+                let slot = (st.bar_seq as usize) & 1;
+                let x_r1 = x_bar.first().copied().unwrap_or(0.0);
+                let x_ofi = x_bar.get(8).copied().unwrap_or(0.0);
+                st.lag_slots[slot] = (st.bar_seq, x_r1, x_ofi);
+                st.last_x_bar = x_bar.clone();
                 st.h_ssm = next_ssm.clone();
                 let beta = sigmoid(dot(&self.w_kda_beta, &z));
                 for i in 0..dm {
@@ -1182,13 +1344,84 @@ impl ContinuousFlowCore {
             let row = i * self.ctx_dim;
             h[i] = (self.b_h.w[i] + dot(&self.w_h.w[row..row + self.ctx_dim], &ctx)).tanh();
         }
+        if plastic {
+            if let Some(st) = self.streams.get_mut(symbol) {
+                st.last_h = h.clone();
+            }
+        }
         let skip_d = SKIP_DIM.min(in_d);
         let mut psi = Vec::with_capacity(self.psi_dim);
         psi.push(1.0);
-        psi.extend_from_slice(&x_bar[..skip_d]);
-        psi.extend_from_slice(&h);
+        // Cross-sectionally center `psi[1..d]` across active streams when plastic (`m >= 2`) so
+        // `w_out[0]` owns the common market mode while `w_out[1..d]` cancels common market-shock noise.
+        let mut active_x_cnt = 0usize;
+        let mut active_h_cnt = 0usize;
+        let mut mean_x = vec![0.0; skip_d];
+        let mut mean_h = vec![0.0; hid_d];
+        if plastic && self.streams.len() >= 2 {
+            for st in self.streams.values() {
+                if st.last_x_bar.len() >= skip_d {
+                    active_x_cnt += 1;
+                    for j in 0..skip_d {
+                        mean_x[j] += st.last_x_bar[j];
+                    }
+                }
+                if st.last_h.len() == hid_d {
+                    active_h_cnt += 1;
+                    for j in 0..hid_d {
+                        mean_h[j] += st.last_h[j];
+                    }
+                }
+            }
+        }
+        if active_x_cnt >= 2 {
+            let inv_m = 1.0 / (active_x_cnt as f64);
+            for j in 0..skip_d {
+                psi.push(x_bar[j] - mean_x[j] * inv_m);
+            }
+        } else {
+            psi.extend_from_slice(&x_bar[..skip_d]);
+        }
+        if active_h_cnt >= 2 {
+            let inv_m = 1.0 / (active_h_cnt as f64);
+            for j in 0..hid_d {
+                psi.push(h[j] - mean_h[j] * inv_m);
+            }
+        } else {
+            psi.extend_from_slice(&h);
+        }
 
-        let lin_sharpe = clamp(dot(&self.w_out[1..], &psi[1..]), -1.2, 1.2);
+        // PermutedWire-safe directed cross-coin lead-lag adjacency reading strictly completed
+        // prior bar cohort (`want_seq = cur_seq - 1`, 100% invariant to within-bar arrival order & relabeling).
+        let stream_seq = self
+            .streams
+            .get(symbol)
+            .map(|st| st.bar_seq)
+            .unwrap_or(0);
+        let mut lead_signals: Vec<(String, [f64; 2])> = Vec::new();
+        let mut cross_sharpe = 0.0_f64;
+        if plastic && stream_seq >= 2 && self.streams.len() >= 2 {
+            let want_seq = stream_seq - 1;
+            let want_slot = (want_seq as usize) & 1;
+            for (other_sym, st_other) in &self.streams {
+                if other_sym != symbol {
+                    let (sq, r1_lag, ofi_lag) = st_other.lag_slots[want_slot];
+                    if sq == want_seq {
+                        let sig = [r1_lag, ofi_lag];
+                        let key = format!("{symbol}|{other_sym}");
+                        if let Some(w_pair) = self.cross_adj.get(&key) {
+                            cross_sharpe += w_pair[0] * sig[0] + w_pair[1] * sig[1];
+                        }
+                        lead_signals.push((other_sym.clone(), sig));
+                    }
+                }
+            }
+            if !lead_signals.is_empty() {
+                cross_sharpe = clamp(cross_sharpe / (lead_signals.len() as f64), -0.35, 0.35);
+            }
+        }
+
+        let lin_sharpe = clamp(dot(&self.w_out[1..], &psi[1..]) + cross_sharpe, -1.2, 1.2);
         let base_gross_bps = clamp(self.w_out[0] + h_vol * lin_sharpe, -200.0, 200.0);
 
         let mut atlas_residual_bps = 0.0;
@@ -1245,11 +1478,14 @@ impl ContinuousFlowCore {
         );
 
         let snapshot = FlowEpisodeSnapshot {
+            symbol: symbol.to_string(),
+            stream_seq,
             x_bar,
             z,
             ctx,
             h,
             psi,
+            lead_signals,
             base_gross_bps,
             pred_gross_bps,
             pred_net_bps,
@@ -1281,7 +1517,14 @@ impl ContinuousFlowCore {
         learning_enabled: bool,
     ) -> f64 {
         let plastic = learning_enabled && self.plasticity_gate() > 0.0;
-        let z_score = clamp(net_bps / sigma_bps.max(2.0), -6.0, 6.0);
+        let nu = self.student_t_df.clamp(3.2, 16.0);
+        let scale_t = student_t_scale(sigma_bps.max(2.0), nu);
+        let t_score = clamp(net_bps / scale_t, -6.0, 6.0);
+        let t_centered = if plastic {
+            clamp(t_score - self.t_score_mean_ema, -6.0, 6.0)
+        } else {
+            t_score
+        };
         let log_vol_c = if plastic {
             clamp(0.5 * (sigma_bps.max(2.0) / 45.0).ln(), -1.5, 1.5)
         } else {
@@ -1292,9 +1535,9 @@ impl ContinuousFlowCore {
         } else {
             0.0
         };
-        let p_param = sigmoid(
-            self.cal_beta * z_score + self.cal_logvol * log_vol_c + self.cal_bias + cond_shift,
-        );
+        let u =
+            self.cal_beta * t_centered + self.cal_logvol * log_vol_c + self.cal_bias + cond_shift;
+        let p_param = student_t_cdf(u, nu);
         if plastic && self.cfg.atlas_enabled && !active_atoms.is_empty() {
             let mut up_mix = 0.0;
             let mut sup = 0.0;
@@ -1363,20 +1606,84 @@ impl ContinuousFlowCore {
         let e_base = clip_scale * (e_base_raw / clip_scale).tanh();
         let e_total = clip_scale * (e_total_raw / clip_scale).tanh();
 
-        // 2. Fast early pseudo-count (0.20) variance initialization transitioning to stationary tail floor
-        let e2 = (e_base_raw * e_base_raw).clamp(1.0, 2_000_000.0);
+        // 2. Robust heavy-tailed global variance & online Student-t degrees-of-freedom adaptation
+        let z_err_sq = (e_base_raw / snap.sigma_bps.max(12.0)).powi(2);
+        let e2_robust = if self.plastic_updates <= 24 {
+            (e_base_raw * e_base_raw).clamp(1.0, 2_000_000.0)
+        } else {
+            // Soft Winsorization at ~4.5 sigma prevents single black-swan jump from blowing up stationary variance
+            let cap_v = 20.25 * self.global_var_bps2.max(100.0);
+            (e_base_raw * e_base_raw).clamp(1.0, cap_v.min(2_000_000.0))
+        };
         if self.plastic_updates <= 24 {
-            self.early_e2_sum += e2;
+            self.early_e2_sum += e2_robust;
             let prior_v = NEWBORN_PRIOR_SIGMA_BPS * NEWBORN_PRIOR_SIGMA_BPS;
             self.global_var_bps2 = (self.early_e2_sum + 0.20 * prior_v)
                 / ((self.plastic_updates as f64) + 0.20);
         } else {
-            self.global_var_bps2 = 0.996 * self.global_var_bps2 + 0.004 * e2;
+            self.global_var_bps2 = 0.996 * self.global_var_bps2 + 0.004 * e2_robust;
         }
+        // Adapt Student-t degrees of freedom online from standardized tail exceedances (prior 4.5, range [3.4, 12.0]):
+        let tail_excess = clamp(z_err_sq - 1.35, -1.0, 4.0);
+        self.student_t_df = clamp(
+            0.998 * self.student_t_df + 0.002 * DEFAULT_STUDENT_T_DF - 0.0035 * tail_excess,
+            3.4,
+            12.0,
+        );
+        let e2 = (e_base_raw * e_base_raw).clamp(1.0, 2_000_000.0);
         let up_lr = (1.0 / ((self.plastic_updates as f64) + 25.0)).max(0.003);
         self.global_up_rate = (1.0 - up_lr) * self.global_up_rate + up_lr * y_up;
 
-        // 3. Update Open-Head FrozenBathAtlas manifold log-variance & dimensionless variance-ratio experts
+        // 2b. Unbiased online cross-coin Pearson correlation estimator rho_panel = cov_ema / var_ema
+        //     & Hansen-Hodrick overlap factor R_eff = H * (1 + (M_active - 1) * rho_panel^2) * sigma^2
+        let m_active = self.streams.len().max(1);
+        let m_f = m_active as f64;
+        let h_bars = (self.cfg.horizon_bars.max(1)) as f64;
+        let std_innov = clamp(e_base_raw / h_vol_snap, -3.5, 3.5);
+        if !snap.symbol.is_empty() && snap.stream_seq > 0 {
+            if m_active >= 2 {
+                let mut prod_sum = 0.0;
+                let mut var_sum = 0.0;
+                let mut pair_cnt = 0usize;
+                for (other_sym, &(other_seq, other_res)) in &self.cohort_std_resids {
+                    if other_sym != &snap.symbol && other_seq == snap.stream_seq {
+                        prod_sum += std_innov * other_res;
+                        var_sum += 0.5 * (std_innov * std_innov + other_res * other_res);
+                        pair_cnt += 1;
+                    }
+                }
+                if pair_cnt > 0 {
+                    let pf = pair_cnt as f64;
+                    self.panel_cov_ema = 0.985 * self.panel_cov_ema + 0.015 * (prod_sum / pf);
+                    self.panel_var_ema =
+                        (0.985 * self.panel_var_ema + 0.015 * (var_sum / pf)).max(1e-4);
+                    self.panel_corr_ema =
+                        clamp(self.panel_cov_ema / self.panel_var_ema, 0.0, 0.92);
+                }
+            }
+            self.cohort_std_resids
+                .insert(snap.symbol.clone(), (snap.stream_seq, std_innov));
+            if self.cohort_std_resids.len() > 32 {
+                if let Some(k_rm) = self
+                    .cohort_std_resids
+                    .iter()
+                    .min_by_key(|(_, (sq, _))| *sq)
+                    .map(|(k, _)| k.clone())
+                {
+                    self.cohort_std_resids.remove(&k_rm);
+                }
+            }
+        }
+        // Exact Sherman-Morrison equicorrelated multi-sensor Fisher inflation `1 + (M - 1) * rho`
+        // times Hansen-Hodrick H-bar serial overlap:
+        let cross_mult = if m_active > 1 {
+            1.0 + ((m_active - 1) as f64) * self.panel_corr_ema.max(0.0)
+        } else {
+            1.0
+        };
+        let overlap_mult = (h_bars * cross_mult).clamp(1.0, 48.0);
+
+        // 3. Update Open-Head FrozenBathAtlas manifold log-variance & cross-correlation-discounted experts
         let h_var_snap = snap.horizon_vol_bps.clamp(2.0, 1_500.0).powi(2);
         let vr_inst = (e2 / h_var_snap.max(4.0)).clamp(0.05, 16.0);
         if self.cfg.atlas_enabled {
@@ -1384,21 +1691,52 @@ impl ContinuousFlowCore {
                 .update_manifold_logvar(&snap.z, e2, snap.sigma_bps * snap.sigma_bps);
             for &(idx, alpha) in &snap.active_atoms {
                 if let Some(ex) = self.atlas.experts.get_mut(idx) {
-                    ex.update(alpha, e_base, vr_inst, y_up);
+                    ex.update(alpha / cross_mult, e_base, h_vol_snap, vr_inst, y_up);
                 }
             }
         }
 
-        // 4. Two-timescale Huberized regime drift tracker w_out[0] +
-        //    overlap-discounted dimensionless volatility-scaled OU-Kalman GLS subspace (1..d)
+        // 4. Overdamped 2-Pole Sherman-Morrison Market-Factor Drift Filter `w_out[0]` +
+        //    Sherman-Morrison / Hansen-Hodrick Overlap-Discounted OU-Kalman GLS Readout (`1..d`):
         let d = self.psi_dim;
-        let resid_all = clamp(train_gross_bps - cur_base, -250.0, 250.0);
-        let surp_ratio = resid_all / snap.sigma_bps.max(15.0);
-        let huber_damp = 1.0 / (1.0 + 0.25 * surp_ratio * surp_ratio);
-        let lr_0 = (0.18 / ((self.plastic_updates as f64) + 12.0)).max(0.011) * huber_damp;
-        self.w_out[0] = clamp(self.w_out[0] + lr_0 * resid_all, -18.0, 18.0);
+        let skip_d = SKIP_DIM.min(self.cfg.in_dim);
+        let cur_atlas_bps = if self.cfg.atlas_enabled {
+            snap.active_atoms
+                .iter()
+                .filter_map(|&(idx, a)| {
+                    self.atlas
+                        .experts
+                        .get(idx)
+                        .map(|ex| a * ex.residual_drift_bps())
+                })
+                .sum::<f64>()
+        } else {
+            0.0
+        };
+        let cur_non_intercept = h_vol_snap * cur_sharpe + cur_atlas_bps;
+        let mkt_target = clamp(train_gross_bps - cur_non_intercept, -380.0, 380.0);
+        let alpha_fast = (0.085 / overlap_mult).clamp(0.001, 0.055);
+        let alpha_slow = (0.080 / overlap_mult).clamp(0.001, 0.050);
+        let shrink_0 = (0.0035 / overlap_mult).clamp(0.00005, 0.0020);
+        self.mkt_fast_bps = clamp(
+            (1.0 - alpha_fast) * self.mkt_fast_bps + alpha_fast * mkt_target,
+            -45.0,
+            45.0,
+        );
+        self.mkt_bias_integ = clamp(
+            0.9995 * self.mkt_bias_integ + (train_gross_bps - snap.pred_gross_bps) / m_f,
+            -2_000.0,
+            2_000.0,
+        );
+        self.w_out[0] = clamp(
+            (1.0 - shrink_0)
+                * ((1.0 - alpha_slow) * self.w_out[0] + alpha_slow * self.mkt_fast_bps),
+            -35.0,
+            35.0,
+        );
 
-        let rho = 0.0008_f64;
+        let rho = (0.0018 / overlap_mult).clamp(0.00005, 0.0012);
+        let off_rho = (4.0 * rho).min(0.015);
         let keep_w = (1.0 - rho).sqrt();
         for i in 1..d {
             self.w_out[i] *= keep_w;
@@ -1408,18 +1746,25 @@ impl ContinuousFlowCore {
             for j in 0..d {
                 if i == 0 || j == 0 {
                     self.p_cov[row + j] = 0.0;
+                } else if i == j {
+                    let prior_ii = if i <= skip_d {
+                        self.p_prior_diag
+                    } else {
+                        self.p_prior_diag * 0.25
+                    };
+                    self.p_cov[row + j] = (1.0 - rho) * self.p_cov[row + j] + rho * prior_ii;
                 } else {
-                    let prior_ij = if i == j { self.p_prior_diag } else { 0.0 };
-                    self.p_cov[row + j] = (1.0 - rho) * self.p_cov[row + j] + rho * prior_ij;
+                    self.p_cov[row + j] *= 1.0 - off_rho;
                 }
             }
         }
 
-        // Dimensionless standardized target y_std = (g - w_0) / h_vol with overlap noise discount
+        // Market-residualized standardized target y_std = (g - w_0) / h_vol on centered `psi`:
         let y_std = clamp((train_gross_bps - self.w_out[0]) / h_vol_snap, -3.5, 3.5);
         let pred_std = dot(&self.w_out[1..], &snap.psi[1..]);
         let e_std = clamp(y_std - pred_std, -4.0, 4.0);
-        let r_std = 8.0 * (snap.sigma_bps / h_vol_snap).powi(2).clamp(0.5, 6.0);
+        let sigma_ratio_sq = (snap.sigma_bps / h_vol_snap).powi(2).clamp(0.45, 5.0);
+        let r_std = overlap_mult * sigma_ratio_sq;
 
         let mut p_psi = vec![0.0; d];
         for i in 1..d {
@@ -1436,13 +1781,14 @@ impl ContinuousFlowCore {
             k_gain[i] = p_psi[i] / denom;
         }
 
+        let l1_lambda = 0.08;
         for i in 1..d {
             let next_w = self.w_out[i] + k_gain[i] * e_std;
-            self.w_out[i] = if next_w.is_finite() {
-                clamp(next_w, -0.80, 0.80)
-            } else {
-                self.w_out[i]
-            };
+            if next_w.is_finite() {
+                let prox = (l1_lambda * self.p_cov[i * d + i] / denom).clamp(0.0, 0.008);
+                let shrunk = (next_w.abs() - prox).max(0.0) * next_w.signum();
+                self.w_out[i] = clamp(shrunk, -0.80, 0.80);
+            }
         }
 
         for i in 1..d {
@@ -1466,22 +1812,68 @@ impl ContinuousFlowCore {
             self.p_cov[i * d + i] = clamp(self.p_cov[i * d + i], 1e-7, self.p_prior_diag * 2.0);
         }
 
-        // 5. Honest zero-prior overlap-discounted Diagonal Laplace-RLS for [cal_bias, cal_beta, cal_logvol, w_prob...]
-        //    Frozen and Yoked twins receive ZERO hardcoded volatility-hurdle slope prior.
-        let z_score = clamp(snap.pred_net_bps / snap.sigma_bps.max(2.0), -6.0, 6.0);
+        // 4b. L1-proximal ("soft-thresholded") online update for PermutedWire-safe directed cross-coin
+        //     lead-lag adjacency `A_{target <- source}` strictly on market-residualized `e_std`:
+        if !snap.symbol.is_empty() && !snap.lead_signals.is_empty() && self.cross_adj.len() <= 256 {
+            let m_peers = (snap.lead_signals.len() as f64).max(1.0);
+            let mut cur_cross = 0.0;
+            for (src, sig) in &snap.lead_signals {
+                let key = format!("{}|{src}", snap.symbol);
+                if let Some(w_pair) = self.cross_adj.get(&key) {
+                    cur_cross += w_pair[0] * sig[0] + w_pair[1] * sig[1];
+                }
+            }
+            let e_cross = clamp(e_std - cur_cross / m_peers, -3.5, 3.5);
+            let lr_cross = (0.008 / overlap_mult).clamp(0.0001, 0.003);
+            let prox_c = 0.12 * lr_cross;
+            let decay_c = 1.0 - 0.20 * lr_cross;
+            for (src, sig) in &snap.lead_signals {
+                let key = format!("{}|{src}", snap.symbol);
+                let entry = self.cross_adj.entry(key).or_insert([0.0, 0.0]);
+                for k in 0..2 {
+                    if sig[k].is_finite() {
+                        let cand = decay_c * entry[k] + (lr_cross / m_peers) * e_cross * sig[k];
+                        let shrunk = (cand.abs() - prox_c).max(0.0) * cand.signum();
+                        entry[k] = clamp(shrunk, -0.25, 0.25);
+                    }
+                }
+            }
+        }
+
+        // 5. Honest zero-prior overlap-discounted Student-t Probit/GLM Laplace-RLS for
+        //    [cal_bias, cal_beta, cal_logvol, w_prob...] with online-centered `t_centered`:
+        //    centering `t_score` orthogonalizes `cal_beta` from `cal_bias` so outcome-shuffled
+        //    null twins (`Cov(y_shuf, t_score) == 0`) cannot leak negative base-rate drift into `cal_beta`.
+        let rho_p = self.panel_corr_ema.max(0.0);
+        let cal_overlap =
+            (h_bars * (1.0 + ((m_active.saturating_sub(1)) as f64) * rho_p * rho_p)).clamp(1.0, 36.0);
+        let nu = self.student_t_df.clamp(3.2, 16.0);
+        let scale_t = student_t_scale(snap.sigma_bps.max(2.0), nu);
+        let t_score = clamp(snap.pred_net_bps / scale_t, -6.0, 6.0);
+        let t_mean_lr = (1.0 / ((self.plastic_updates as f64) + 12.0)).max(0.005);
+        let t_centered = clamp(t_score - self.t_score_mean_ema, -6.0, 6.0);
+        self.t_score_mean_ema =
+            clamp((1.0 - t_mean_lr) * self.t_score_mean_ema + t_mean_lr * t_score, -3.0, 3.0);
+
         let log_vol_c = clamp(0.5 * (snap.sigma_bps.max(2.0) / 45.0).ln(), -1.5, 1.5);
         let cond_shift = clamp(dot(&self.w_prob, &snap.x_bar), -0.55, 0.55);
-        let p_hat = sigmoid(
-            self.cal_beta * z_score + self.cal_logvol * log_vol_c + self.cal_bias + cond_shift,
-        );
-        let cal_err = y_up - p_hat;
+        let u_hat = self.cal_beta * t_centered
+            + self.cal_logvol * log_vol_c
+            + self.cal_bias
+            + cond_shift;
+        let p_hat = student_t_cdf(u_hat, nu);
+        let pdf_hat = student_t_pdf(u_hat, nu);
+        let p_var = (p_hat * (1.0 - p_hat)).clamp(0.02, 0.25);
+        // Redescending Student-t score factor f_nu(u) / (p * (1 - p)), outlier-bounded in tails,
+        // discounted by Hansen-Hodrick binary-indicator overlap `cal_overlap = H * (1 + (M - 1) * rho^2)`:
+        let link_gain = clamp(pdf_hat / p_var, 0.05, 2.20);
+        let score_grad = (link_gain * (y_up - p_hat)) / cal_overlap;
 
         let wp_len = self.w_prob.len().min(snap.x_bar.len());
         if self.p_prob_diag.len() == 3 + self.w_prob.len() {
-            // Discount Hessian for overlapping 6-coin x 3-bar correlation structure.
-            let hess = (p_hat * (1.0 - p_hat)).clamp(0.08, 0.25) / 6.0;
+            let fisher_w = ((pdf_hat * pdf_hat) / p_var).clamp(0.01, 0.45) / cal_overlap;
             let mut xpx = self.p_prob_diag[0]
-                + self.p_prob_diag[1] * z_score * z_score
+                + self.p_prob_diag[1] * t_centered * t_centered
                 + self.p_prob_diag[2] * log_vol_c * log_vol_c;
             for j in 0..wp_len {
                 let xj = snap.x_bar[j];
@@ -1489,37 +1881,42 @@ impl ContinuousFlowCore {
                     xpx += self.p_prob_diag[3 + j] * xj * xj;
                 }
             }
-            let p_denom = (1.0 + hess * xpx).max(1.0);
-            let prior_bias = 1.0 / 90.0;
-            let prior_slope = 1.0 / 120.0;
-            let prior_feat = 1.0 / 260.0;
+            let p_denom = (1.0 + fisher_w * xpx).max(1.0);
+            let prior_bias = 1.0 / 80.0;
+            let prior_slope_z = 0.45;
+            let prior_logvol = 0.035;
+            let prior_feat = 1.0 / 520.0;
+            let cal_rho = (0.0020 / cal_overlap).clamp(0.0001, 0.0012);
+            let cal_keep = 1.0 - cal_rho;
 
             let k0 = self.p_prob_diag[0] / p_denom;
-            self.cal_bias = clamp(0.9992 * self.cal_bias + k0 * cal_err, -0.65, 0.65);
+            self.cal_bias = clamp(cal_keep * self.cal_bias + k0 * score_grad, -0.75, 0.75);
             self.p_prob_diag[0] =
-                0.9992 * (self.p_prob_diag[0] - hess * k0 * self.p_prob_diag[0]).max(1e-6)
-                    + 0.0008 * prior_bias;
+                cal_keep * (self.p_prob_diag[0] - fisher_w * k0 * self.p_prob_diag[0]).max(1e-6)
+                    + cal_rho * prior_bias;
 
-            let kb = (self.p_prob_diag[1] * z_score) / p_denom;
-            self.cal_beta = clamp(0.9992 * self.cal_beta + kb * cal_err, -0.25, 2.40);
-            self.p_prob_diag[1] =
-                0.9992 * (self.p_prob_diag[1] - hess * kb * self.p_prob_diag[1] * z_score).max(1e-6)
-                    + 0.0008 * prior_slope;
+            let kb = (self.p_prob_diag[1] * t_centered) / p_denom;
+            self.cal_beta = clamp(cal_keep * self.cal_beta + kb * score_grad, -0.25, 2.40);
+            self.p_prob_diag[1] = cal_keep
+                * (self.p_prob_diag[1] - fisher_w * kb * self.p_prob_diag[1] * t_centered)
+                    .max(1e-6)
+                + cal_rho * prior_slope_z;
 
             let kv = (self.p_prob_diag[2] * log_vol_c) / p_denom;
-            self.cal_logvol = clamp(0.9992 * self.cal_logvol + kv * cal_err, -0.80, 0.80);
-            self.p_prob_diag[2] =
-                0.9992 * (self.p_prob_diag[2] - hess * kv * self.p_prob_diag[2] * log_vol_c).max(1e-6)
-                    + 0.0008 * prior_slope;
+            self.cal_logvol = clamp(cal_keep * self.cal_logvol + kv * score_grad, -0.80, 0.80);
+            self.p_prob_diag[2] = cal_keep
+                * (self.p_prob_diag[2] - fisher_w * kv * self.p_prob_diag[2] * log_vol_c).max(1e-6)
+                + cal_rho * prior_logvol;
 
             for j in 0..wp_len {
                 let xj = snap.x_bar[j];
                 if xj.is_finite() {
                     let pj = self.p_prob_diag[3 + j];
                     let kj = (pj * xj) / p_denom;
-                    self.w_prob[j] = clamp(0.9992 * self.w_prob[j] + kj * cal_err, -0.35, 0.35);
+                    self.w_prob[j] =
+                        clamp(cal_keep * self.w_prob[j] + kj * score_grad, -0.35, 0.35);
                     self.p_prob_diag[3 + j] =
-                        0.9992 * (pj - hess * kj * pj * xj).max(1e-6) + 0.0008 * prior_feat;
+                        cal_keep * (pj - fisher_w * kj * pj * xj).max(1e-6) + cal_rho * prior_feat;
                 }
             }
         }
@@ -1669,10 +2066,10 @@ impl ContinuousFlowCore {
 
         let mut readout_ok = true;
         if let Some(w0) = self.w_out.first_mut() {
-            if !w0.is_finite() || w0.abs() > 18.0 {
+            if !w0.is_finite() || w0.abs() > 45.0 {
                 if repair {
                     *w0 = if w0.is_finite() {
-                        clamp(*w0, -18.0, 18.0)
+                        clamp(*w0, -45.0, 45.0)
                     } else {
                         0.0
                     };
@@ -1734,10 +2131,27 @@ impl ContinuousFlowCore {
         let mut cal_ok = self.cal_beta.is_finite()
             && (-0.25..=2.40).contains(&self.cal_beta)
             && self.cal_bias.is_finite()
-            && (-0.65..=0.65).contains(&self.cal_bias)
+            && (-0.75..=0.75).contains(&self.cal_bias)
             && self.cal_logvol.is_finite()
             && (-0.80..=0.80).contains(&self.cal_logvol)
-            && self.w_prob.iter().all(|w| w.is_finite() && w.abs() <= 0.35);
+            && self.student_t_df.is_finite()
+            && (3.2..=16.0).contains(&self.student_t_df)
+            && self.panel_corr_ema.is_finite()
+            && (0.0..=0.95).contains(&self.panel_corr_ema)
+            && self.mkt_fast_bps.is_finite()
+            && (-300.0..=300.0).contains(&self.mkt_fast_bps)
+            && self.mkt_bias_integ.is_finite()
+            && (-2_100.0..=2_100.0).contains(&self.mkt_bias_integ)
+            && self.t_score_mean_ema.is_finite()
+            && (-3.0..=3.0).contains(&self.t_score_mean_ema)
+            && self.panel_var_ema.is_finite()
+            && self.panel_var_ema > 0.0
+            && self.panel_cov_ema.is_finite()
+            && self.w_prob.iter().all(|w| w.is_finite() && w.abs() <= 0.35)
+            && self
+                .cross_adj
+                .values()
+                .all(|pair| pair.iter().all(|w| w.is_finite() && w.abs() <= 0.35));
 
         if !cal_ok && repair {
             self.cal_beta = if self.cal_beta.is_finite() {
@@ -1746,12 +2160,47 @@ impl ContinuousFlowCore {
                 0.0
             };
             self.cal_bias = if self.cal_bias.is_finite() {
-                clamp(self.cal_bias, -0.65, 0.65)
+                clamp(self.cal_bias, -0.75, 0.75)
             } else {
                 0.0
             };
             self.cal_logvol = if self.cal_logvol.is_finite() {
                 clamp(self.cal_logvol, -0.80, 0.80)
+            } else {
+                0.0
+            };
+            self.student_t_df = if self.student_t_df.is_finite() {
+                clamp(self.student_t_df, 3.4, 12.0)
+            } else {
+                DEFAULT_STUDENT_T_DF
+            };
+            self.panel_corr_ema = if self.panel_corr_ema.is_finite() {
+                clamp(self.panel_corr_ema, 0.0, 0.92)
+            } else {
+                DEFAULT_PANEL_CORR
+            };
+            self.panel_var_ema = if self.panel_var_ema.is_finite() && self.panel_var_ema > 0.0 {
+                clamp(self.panel_var_ema, 1e-4, 100.0)
+            } else {
+                1.0
+            };
+            self.panel_cov_ema = if self.panel_cov_ema.is_finite() {
+                clamp(self.panel_cov_ema, -100.0, 100.0)
+            } else {
+                DEFAULT_PANEL_CORR
+            };
+            self.mkt_fast_bps = if self.mkt_fast_bps.is_finite() {
+                clamp(self.mkt_fast_bps, -300.0, 300.0)
+            } else {
+                0.0
+            };
+            self.mkt_bias_integ = if self.mkt_bias_integ.is_finite() {
+                clamp(self.mkt_bias_integ, -2_000.0, 2_000.0)
+            } else {
+                0.0
+            };
+            self.t_score_mean_ema = if self.t_score_mean_ema.is_finite() {
+                clamp(self.t_score_mean_ema, -3.0, 3.0)
             } else {
                 0.0
             };
@@ -1761,6 +2210,15 @@ impl ContinuousFlowCore {
                 } else {
                     0.0
                 };
+            }
+            for pair in self.cross_adj.values_mut() {
+                for w in pair.iter_mut() {
+                    *w = if w.is_finite() {
+                        clamp(*w, -0.25, 0.25)
+                    } else {
+                        0.0
+                    };
+                }
             }
             cal_ok = true;
         }
@@ -1812,10 +2270,73 @@ mod tests {
             let phi: Vec<f64> = (0..16)
                 .map(|j| (((step * 11 + j * 5) as f64) * 0.61).cos())
                 .collect();
-            let pred = core.step_predict("ETHUSDT", &phi, 30.0 + (step % 5) as f64 * 12.0, 8.0, true);
+            let pred =
+                core.step_predict("ETHUSDT", &phi, 30.0 + (step % 5) as f64 * 12.0, 8.0, true);
             core.update_on_matured(&pred.snapshot, 12.0, 8.0, true);
         }
         assert!(core.atlas.atoms.len() >= 2);
         assert_eq!(core.atlas.max_drift, 0.0);
+    }
+
+    #[test]
+    fn permuted_wire_invariance_holds_across_relabeled_symbol_streams() {
+        let mut core_orig = ContinuousFlowCore::new(FlowCoreConfig::default());
+        let mut core_perm = ContinuousFlowCore::new(FlowCoreConfig::default());
+        let orig_syms = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "PAXGUSDT"];
+        let perm_syms = ["WIRE_D", "WIRE_A", "WIRE_C", "WIRE_B"];
+
+        let mut pend_orig: Vec<Vec<(FlowEpisodeSnapshot, f64)>> = vec![Vec::new(); 4];
+        let mut pend_perm: Vec<Vec<(FlowEpisodeSnapshot, f64)>> = vec![Vec::new(); 4];
+
+        for step in 0..45usize {
+            for s_idx in 0..4usize {
+                let phi: Vec<f64> = (0..24)
+                    .map(|j| {
+                        (((step * 13 + s_idx * 17 + j * 7) as f64) * 0.37).sin()
+                            + 0.4 * (((step * 5 + j) as f64) * 0.19).cos()
+                    })
+                    .collect();
+                let h_vol = 42.0 + (s_idx as f64) * 7.5;
+                let realized = if s_idx == 0 {
+                    24.0 * ((step as f64) * 0.3).sin()
+                } else {
+                    18.0 * (((step.saturating_sub(1)) as f64) * 0.3).sin()
+                };
+
+                if step >= 3 {
+                    let (snap_o, rg_o) = pend_orig[s_idx].remove(0);
+                    let (snap_p, rg_p) = pend_perm[s_idx].remove(0);
+                    core_orig.update_on_matured(&snap_o, rg_o, 10.0, true);
+                    core_perm.update_on_matured(&snap_p, rg_p, 10.0, true);
+                }
+
+                let po = core_orig.step_predict(orig_syms[s_idx], &phi, h_vol, 10.0, true);
+                let pp = core_perm.step_predict(perm_syms[s_idx], &phi, h_vol, 10.0, true);
+
+                assert!(
+                    (po.pred_gross_bps - pp.pred_gross_bps).abs() < 1e-10,
+                    "PermutedWire gross forecast diverged at step {step} sym {s_idx}: {} vs {}",
+                    po.pred_gross_bps,
+                    pp.pred_gross_bps
+                );
+                assert!(
+                    (po.sigma_bps - pp.sigma_bps).abs() < 1e-10,
+                    "PermutedWire sigma diverged: {} vs {}",
+                    po.sigma_bps,
+                    pp.sigma_bps
+                );
+                assert!(
+                    (po.p_up_net - pp.p_up_net).abs() < 1e-10,
+                    "PermutedWire p_up_net diverged: {} vs {}",
+                    po.p_up_net,
+                    pp.p_up_net
+                );
+
+                pend_orig[s_idx].push((po.snapshot, realized));
+                pend_perm[s_idx].push((pp.snapshot, realized));
+            }
+        }
+        assert!(!core_orig.cross_adj.is_empty());
+        assert_eq!(core_orig.cross_adj.len(), core_perm.cross_adj.len());
     }
 }

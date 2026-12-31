@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pure Rust + Bash packaging pipeline for SBTA v4.2.0.
+# Pure Rust + Bash packaging pipeline for SBTA v4.3.0.
 # Modes:
 #   ./packaging/build_packages.sh                       # Build local Linux .deb, .tar.gz, .zip
 #   ./packaging/build_packages.sh --install-local       # Also install into ~/.local/bin
@@ -95,10 +95,10 @@ sign_release_dir() {
   "version": "${VERSION}",
   "published_at_iso": "${now_iso}",
   "notes": [
-    "Ten-minute portfolio decision engine across all nine approved Halal Spot coins with thirty-day and ninety-day market history, full market breadth, live order flow, and continuous protective floor checks",
-    "Single-step Binance API key connection with automatic practice and live account verification, strict withdrawal-disabled protection, and isolated accounting records",
-    "Persistent Notification Center, live startup and manual calibration progress, Hijri and Gregorian calendar sync, personalized greeting, and drag-and-drop card layout down to mobile widths",
-    "Enhanced Windows installer compatibility for standard user accounts and verified duplicate-order protection on delayed exchange responses"
+    "Redesigned floating navigation bar with compact phone and tablet layout, clean morning greeting without home edit clutter, and calm contextual back navigation under Account",
+    "Real equity history chart and live rolling forecast alignment curve built directly from saved account history and completed outcomes, plus seamless continuous scan motion",
+    "Automatic exchange fill deduplication, clearer separation between current session trades and archived history, and custom passphrase protection for encrypted backups",
+    "Upgraded core forecasting with heavy-tailed probability calibration, overlap-adjusted adaptive updates, and pruned unvalidated heuristic boosts"
   ],
   "artifacts": [${arts}
   ]

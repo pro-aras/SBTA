@@ -1644,6 +1644,9 @@ fn parse_my_trades_array(
             .get("id")
             .and_then(|x| x.as_u64().or_else(|| x.as_str()?.parse::<u64>().ok()))
             .ok_or_else(|| AdapterError::Parse("myTrades: missing trade id".to_string()))?;
+        let order_id = item
+            .get("orderId")
+            .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
         let sym = item
             .get("symbol")
             .and_then(Value::as_str)
@@ -1675,6 +1678,7 @@ fn parse_my_trades_array(
 
         out.push(ExchangeTradeFill {
             id,
+            order_id,
             symbol: sym,
             ts_ms,
             is_buyer,
@@ -2593,6 +2597,7 @@ mod tests {
                 },
                 {
                     "id": 501,
+                    "orderId": 9001,
                     "symbol": "BTCUSDT",
                     "price": "96000.00",
                     "qty": "0.01000000",
@@ -2604,6 +2609,7 @@ mod tests {
                 },
                 {
                     "id": 502,
+                    "orderId": "9002",
                     "symbol": "BTCUSDT",
                     "price": "95500.00",
                     "qty": "0.00500000",
@@ -2628,7 +2634,9 @@ mod tests {
         .expect("fetch trades");
         assert_eq!(fresh.len(), 2, "inclusive boundary id=500 must be excluded");
         assert_eq!(fresh[0].id, 501);
+        assert_eq!(fresh[0].order_id, Some(9001));
         assert_eq!(fresh[1].id, 502);
+        assert_eq!(fresh[1].order_id, Some(9002));
         assert_eq!(next_cursor, 502);
     }
 

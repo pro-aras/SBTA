@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/sbta-aras", "crates/sbta-adapters", "crates/sbta-store", "crates/sbta-live"]
 
 [workspace.package]
-version = "4.2.0"
+version = "4.3.0"
 edition = "2021"
 
 [workspace.dependencies]

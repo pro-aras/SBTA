@@ -6,13 +6,14 @@
 //   3. Situational `HOLD / BUY / SELL` Cycle (`DECISION_INTERVAL_SECS = 600`) across all 9 approved Halal coins
 //      plus fast between-cycle emergency floor-breach protection.
 //
-// NOTE ON OVERLAY HONESTY: The additive regime/breadth/microstructure overlay weights (`hist_adj`,
-// `mkt_adj`, `micro_adj`) layered over `ContinuousFlowCore::score_bps` are currently fixed,
-// hand-tuned heuristic guardrails (not learned weights, and not yet validated by a 20-window
-// paired `p_holm < 0.05` J-gate ablation). Every missing data source (`1d`/`4h` history, live
-// `ts_ms > 0` microstructure, wallet equity, or `ContinuousFlowCore` forecast) is surfaced as
-// `None` / explicit `"Awaiting ..."` copy and forces `"HOLD"` (never fabricates fallback numbers
-// and never emits `"BUY"` without a real `ContinuousFlowCore` forecast and positive wallet balance).
+// NOTE ON GATE N8 FALSIFICATION & OVERLAY PRUNING: Across all 20 real-Binance walk-forward windows
+// (`10.0` bps round-trip cost, exact 2^20 paired sign-flip + Holm-Bonferroni), the former hand-tuned
+// additive score overlay (`hist_adj + mkt_adj + micro_adj`) failed to beat pure `ContinuousFlowCore`
+// (`Overlay OFF`: `-0.0122` bps/obs, Brier `0.23893` vs `Overlay ON`: `-1.5950` bps/obs, Brier `0.24393`,
+// `p_holm = 1.000e0`; all 7 sub-terms `p_holm = 1.000e0`). All unvalidated additive score boosts were
+// pruned (`s_score = core_edge - risk_cushion`), while keeping `HistoricalRegimeProfile`,
+// `FullMarketCheck`, `LiveMicrostructureReading`, live spread friction in `compute_calibrated_core_edge`,
+// hard `<= 0.25%` spread execution protection, and `None` / `"Awaiting ..."` missing-data honesty.
 
 use crate::driver_copy::{
     compute_readiness_pct, format_duration_clean, format_usd_clean, sanitize_consumer_copy,
@@ -994,67 +995,11 @@ pub fn compute_situational_decision_cycle(
             let (core_edge, risk_cushion) =
                 compute_calibrated_core_edge(f, round_trip_cost_bps, spread_pct);
 
-            // Unvalidated heuristic overlay adjustments (applied strictly when underlying real data exists):
-            let mut hist_adj = 0.0_f64;
-            if let (Some(t30), Some(r90)) = (prof.trend_30d_slope_pct, prof.range_90d_pct) {
-                if t30 >= 2.5 && (18.0..=86.0).contains(&r90) {
-                    hist_adj += clamp(1.4 + 0.12 * t30, 1.4, 2.8);
-                } else if r90 <= 25.0
-                    && prof.support_cushion_pct.unwrap_or(10.0) <= 5.0
-                    && ofi.unwrap_or(0.0) > 0.04
-                {
-                    hist_adj += 1.9;
-                }
-                if r90 >= 94.0 && prof.resistance_headroom_pct.unwrap_or(5.0) < 1.5 {
-                    hist_adj -= 4.6;
-                }
-                if t30 <= -6.0 && ofi.unwrap_or(0.0) < 0.0 {
-                    hist_adj -= 3.4;
-                }
-            }
-            if let Some(vpct) = prof.vol_regime_pct {
-                if vpct >= 85.0 {
-                    hist_adj -= 1.8;
-                }
-            }
-            if let Some(hr) = prof.memory_hit_rate_pct {
-                if prof.memory_matured_count >= 5 {
-                    hist_adj += clamp((hr - 50.0) * 0.08, -1.8, 1.8);
-                }
-            }
-
-            let mkt_adj = if full_market.quoted_coins == 0 {
-                0.0
-            } else if sym == "PAXG" && full_market.defensive_gold_active {
-                2.8
-            } else if sym != "PAXG" && full_market.declining_count >= 7 {
-                -3.0
-            } else if full_market.advancing_count >= 6
-                && full_market.mean_taker_buy_pct.map_or(true, |t| t >= 50.5)
-            {
-                1.6
-            } else if full_market.advancing_count >= 5
-                && full_market.mean_taker_buy_pct.map_or(true, |t| t >= 50.5)
-            {
-                1.0
-            } else {
-                0.0
-            };
-
-            let micro_adj = if let Some(m) = micro_opt {
-                let flow_boost = m.order_flow_imbalance
-                    * 6.5
-                    * (1.0 + 0.12 * m.trade_burst_z.clamp(0.0, 3.0));
-                let spread_pen = match m.spread_pct {
-                    Some(sp) if sp > 0.10 => clamp((sp - 0.10) * 28.0, 0.0, 10.0),
-                    _ => 0.0,
-                };
-                flow_boost - spread_pen
-            } else {
-                0.0
-            };
-
-            let s_score = core_edge + hist_adj + mkt_adj + micro_adj - risk_cushion;
+            // Gate N8 (20-window paired sign-flip falsification, 10 bps RT cost): additive heuristic
+            // boosts (`hist_adj`, `mkt_adj`, `micro_adj`) yielded `p_holm = 1.000e0` across all sub-terms
+            // and degraded post-fee edge (`-1.5950` vs `-0.0122` bps/obs) and Brier (`0.24393` vs `0.23893`).
+            // Situational score therefore uses pure `ContinuousFlowCore` edge net of spread & risk cushion.
+            let s_score = core_edge - risk_cushion;
             let eff_bars = b15m_len.max(min_history_bars);
             // `hurdle` in normalized situational units (~2.5): `s_score >= 0.0` <=> `readiness_pct >= 82`.
             let norm_sigma = 10.0_f64;

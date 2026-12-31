@@ -68,13 +68,148 @@ pub struct CalibrationSummary {
     pub up_rate: Option<f64>,
 }
 
-fn sigmoid(x: f64) -> f64 {
-    if x >= 0.0 {
-        1.0 / (1.0 + (-x).exp())
-    } else {
-        let e = x.exp();
-        e / (1.0 + e)
+/// Lanczos log-Gamma approximation (`g = 7, n = 9`), accurate to `< 2e-15` for `z > 0`.
+pub fn ln_gamma(z: f64) -> f64 {
+    const COEFFS: [f64; 9] = [
+        0.999_999_999_999_809_9,
+        676.520_368_121_885_1,
+        -1_259.139_216_722_402_8,
+        771.323_428_777_653_1,
+        -176.615_029_162_140_6,
+        12.507_343_278_686_905,
+        -0.138_571_095_265_720_12,
+        9.984_369_578_019_572e-6,
+        1.505_632_735_149_311_6e-7,
+    ];
+    let zc = z.max(1e-9);
+    if zc < 0.5 {
+        let sin_pi = (std::f64::consts::PI * zc).sin().abs().max(1e-300);
+        return std::f64::consts::PI.ln() - sin_pi.ln() - ln_gamma(1.0 - zc);
     }
+    let zm1 = zc - 1.0;
+    let mut x = COEFFS[0];
+    for (i, &c) in COEFFS.iter().enumerate().skip(1) {
+        x += c / (zm1 + (i as f64));
+    }
+    let t = zm1 + 7.5;
+    0.5 * (2.0 * std::f64::consts::PI).ln() + (zm1 + 0.5) * t.ln() - t + x.max(1e-300).ln()
+}
+
+fn betacf(a: f64, b: f64, x: f64) -> f64 {
+    const MAX_IT: usize = 120;
+    const EPS: f64 = 3.0e-14;
+    const FPMIN: f64 = 1.0e-300;
+    let qab = a + b;
+    let qap = a + 1.0;
+    let qam = a - 1.0;
+    let mut c = 1.0;
+    let mut d = 1.0 - qab * x / qap;
+    if d.abs() < FPMIN {
+        d = FPMIN;
+    }
+    d = 1.0 / d;
+    let mut h = d;
+    for m in 1..=MAX_IT {
+        let mf = m as f64;
+        let m2 = 2.0 * mf;
+        let aa1 = mf * (b - mf) * x / ((qam + m2) * (a + m2));
+        d = 1.0 + aa1 * d;
+        if d.abs() < FPMIN {
+            d = FPMIN;
+        }
+        c = 1.0 + aa1 / c;
+        if c.abs() < FPMIN {
+            c = FPMIN;
+        }
+        d = 1.0 / d;
+        h *= d * c;
+
+        let aa2 = -(a + mf) * (qab + mf) * x / ((a + m2) * (qap + m2));
+        d = 1.0 + aa2 * d;
+        if d.abs() < FPMIN {
+            d = FPMIN;
+        }
+        c = 1.0 + aa2 / c;
+        if c.abs() < FPMIN {
+            c = FPMIN;
+        }
+        d = 1.0 / d;
+        let del = d * c;
+        h *= del;
+        if (del - 1.0).abs() < EPS {
+            break;
+        }
+    }
+    h
+}
+
+/// Regularized incomplete beta `I_x(a, b)` for `x in [0, 1]`, `a > 0, b > 0`.
+pub fn reg_inc_beta(x: f64, a: f64, b: f64) -> f64 {
+    if !x.is_finite() || x <= 0.0 {
+        return 0.0;
+    }
+    if x >= 1.0 {
+        return 1.0;
+    }
+    let ln_bt = ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (1.0 - x).ln();
+    let bt = if ln_bt < -700.0 { 0.0 } else { ln_bt.exp() };
+    let split = (a + 1.0) / (a + b + 2.0);
+    if x < split {
+        clamp(bt * betacf(a, b, x) / a, 0.0, 1.0)
+    } else {
+        clamp(1.0 - bt * betacf(b, a, 1.0 - x) / b, 0.0, 1.0)
+    }
+}
+
+/// Variance-matched Student-t scale `s = sigma * sqrt((nu - 2) / nu)` so total predictive SD equals `sigma`.
+#[inline]
+pub fn student_t_scale(sigma_bps: f64, nu: f64) -> f64 {
+    let df = nu.clamp(2.2, 100.0);
+    let sig = sigma_bps.max(1.0);
+    (sig * ((df - 2.0) / df).sqrt()).max(0.5)
+}
+
+/// Standard Student-t(`nu`) cumulative distribution function `F_nu(t)` (`F_nu(0) == 0.5`).
+pub fn student_t_cdf(t: f64, nu: f64) -> f64 {
+    if !t.is_finite() {
+        return 0.5;
+    }
+    if t.abs() < 1e-15 {
+        return 0.5;
+    }
+    let df = nu.clamp(2.2, 100.0);
+    let x = df / (df + t * t);
+    let ib = reg_inc_beta(x, 0.5 * df, 0.5);
+    if t > 0.0 {
+        clamp(1.0 - 0.5 * ib, 1e-6, 1.0 - 1e-6)
+    } else {
+        clamp(0.5 * ib, 1e-6, 1.0 - 1e-6)
+    }
+}
+
+/// Standard Student-t(`nu`) probability density function `f_nu(t) = d/dt F_nu(t)`.
+pub fn student_t_pdf(t: f64, nu: f64) -> f64 {
+    if !t.is_finite() {
+        return 0.0;
+    }
+    let df = nu.clamp(2.2, 100.0);
+    let ln_c = ln_gamma(0.5 * (df + 1.0))
+        - ln_gamma(0.5 * df)
+        - 0.5 * (std::f64::consts::PI * df).ln();
+    let ln_k = -0.5 * (df + 1.0) * (1.0 + (t * t) / df).ln();
+    (ln_c + ln_k).exp().max(0.0)
+}
+
+/// Heavy-tailed Student-t(`nu`) negative log-likelihood for residual `err_bps` at predictive SD `sigma_bps`.
+pub fn student_t_nll(err_bps: f64, sigma_bps: f64, nu: f64) -> f64 {
+    let df = nu.clamp(2.2, 100.0);
+    let scale = student_t_scale(sigma_bps, df);
+    let t = clamp(err_bps / scale, -50.0, 50.0);
+    let ln_c = ln_gamma(0.5 * (df + 1.0))
+        - ln_gamma(0.5 * df)
+        - 0.5 * (std::f64::consts::PI * df).ln();
+    let ln_k = -0.5 * (df + 1.0) * (1.0 + (t * t) / df).ln();
+    scale.ln() - (ln_c + ln_k)
 }
 
 impl CalibrationTracker {
@@ -82,10 +217,15 @@ impl CalibrationTracker {
         Self::default()
     }
 
-    /// Standard Gaussian-CDF logistic approximation Phi(z) ≈ sigmoid(1.702 * z).
+    /// Heavy-tailed Student-t (`nu = 4.5`) tail probability P(R_net > 0 | pred_bps, sigma_bps).
     pub fn p_up(pred_bps: f64, sigma_bps: f64) -> f64 {
-        let s = sigma_bps.max(1.0);
-        clamp(sigmoid(1.702 * (pred_bps / s)), 0.01, 0.99)
+        Self::p_up_student_t(pred_bps, sigma_bps, 4.5)
+    }
+
+    /// Variance-matched Student-t(`nu`) tail probability `P(R_net > 0)`.
+    pub fn p_up_student_t(pred_bps: f64, sigma_bps: f64, nu: f64) -> f64 {
+        let scale = student_t_scale(sigma_bps.max(1.0), nu);
+        clamp(student_t_cdf(pred_bps / scale, nu), 0.01, 0.99)
     }
 
     pub fn record(&mut self, pred_bps: f64, sigma_bps: f64, realized_net_bps: f64) {
@@ -446,5 +586,23 @@ mod tests {
         assert!(sg.hit_rate.expect("hits") > 0.65);
         assert!(sb.brier > 0.5);
         assert!(sg.ece < sb.ece);
+    }
+
+    #[test]
+    fn student_t_cdf_and_pdf_match_closed_form_df4_and_symmetry() {
+        assert!((student_t_cdf(0.0, 4.0) - 0.5).abs() < 1e-14);
+        for &z in &[-3.5_f64, -1.2, -0.35, 0.35, 1.2, 3.5] {
+            let u = z * z + 4.0;
+            let exact_df4 = 0.5 + (z / (2.0 * u.sqrt())) * (1.0 + 2.0 / u);
+            let got = student_t_cdf(z, 4.0);
+            assert!(
+                (got - exact_df4).abs() < 1e-11,
+                "z={z} got={got} exact={exact_df4}"
+            );
+            assert!((student_t_cdf(z, 5.5) + student_t_cdf(-z, 5.5) - 1.0).abs() < 1e-12);
+            let exact_pdf4 = 0.375 * (1.0 + 0.25 * z * z).powf(-2.5);
+            assert!((student_t_pdf(z, 4.0) - exact_pdf4).abs() < 1e-11);
+        }
+        assert!(student_t_nll(250.0, 50.0, 4.0) < student_t_nll(250.0, 50.0, 40.0));
     }
 }

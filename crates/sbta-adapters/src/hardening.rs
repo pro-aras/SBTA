@@ -127,6 +127,8 @@ impl FeedWatchdog {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExchangeTradeFill {
     pub id: u64,
+    #[serde(default)]
+    pub order_id: Option<u64>,
     pub symbol: String,
     pub ts_ms: u64,
     pub is_buyer: bool,
@@ -392,6 +394,7 @@ mod tests {
         let trades = vec![
             ExchangeTradeFill {
                 id: 100,
+                order_id: None,
                 symbol: "BTCUSDT".to_string(),
                 ts_ms: 10,
                 is_buyer: true,
@@ -403,6 +406,7 @@ mod tests {
             },
             ExchangeTradeFill {
                 id: 101,
+                order_id: None,
                 symbol: "BTCUSDT".to_string(),
                 ts_ms: 20,
                 is_buyer: true,

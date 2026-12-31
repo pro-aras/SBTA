@@ -617,6 +617,38 @@ impl SqliteStore {
         Ok(out)
     }
 
+    pub fn list_outcome_journal(
+        &self,
+        era: &str,
+        limit: usize,
+    ) -> Result<Vec<JournalEntry>, StoreError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT seq, ts_ms, kind, symbol, message, data_json
+             FROM journal_log
+             WHERE era = ?1 AND kind = 'outcome'
+             ORDER BY ts_ms DESC, seq DESC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![era, limit as i64], |r| {
+            let data_raw: Option<String> = r.get(5)?;
+            let data = data_raw.and_then(|s| serde_json::from_str(&s).ok());
+            Ok(JournalEntry {
+                seq: r.get::<_, i64>(0)?.max(0) as u64,
+                ts_ms: r.get::<_, i64>(1)?.max(0) as u64,
+                kind: r.get(2)?,
+                symbol: r.get(3)?,
+                message: r.get(4)?,
+                data,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        out.reverse();
+        Ok(out)
+    }
+
     pub fn insert_fill(&self, era: &str, row: &LedgerFillRow) -> Result<(), StoreError> {
         self.conn.execute(
             "INSERT OR IGNORE INTO ledger_fills
@@ -638,6 +670,115 @@ impl SqliteStore {
             ],
         )?;
         Ok(())
+    }
+
+    pub fn insert_fill_deduped(&self, era: &str, row: &LedgerFillRow) -> Result<bool, StoreError> {
+        if let Some(cid) = row.client_order_id.as_deref() {
+            let exists: Option<i64> = self
+                .conn
+                .query_row(
+                    "SELECT 1 FROM ledger_fills WHERE era = ?1 AND client_order_id = ?2 LIMIT 1",
+                    params![era, cid],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if exists.is_some() {
+                return Ok(false);
+            }
+        }
+        if row.reason.contains("Synced exchange") || row.client_order_id.is_none() {
+            let exists: Option<i64> = self
+                .conn
+                .query_row(
+                    "SELECT 1 FROM ledger_fills
+                     WHERE era = ?1 AND symbol = ?2 AND side = ?3 AND qty_micro = ?4
+                       AND ABS(ts_ms - ?5) <= 15000
+                     LIMIT 1",
+                    params![era, row.symbol, row.side, row.qty_micro, row.ts_ms],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if exists.is_some() {
+                return Ok(false);
+            }
+        }
+        let changes = self.conn.execute(
+            "INSERT OR IGNORE INTO ledger_fills
+             (era, fill_id, ts_ms, symbol, side, qty_micro, price_micro, gross_micro, fee_micro, realized_pnl_micro, reason, client_order_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                era,
+                row.fill_id as i64,
+                row.ts_ms,
+                row.symbol,
+                row.side,
+                row.qty_micro,
+                row.price_micro,
+                row.gross_micro,
+                row.fee_micro,
+                row.realized_pnl_micro,
+                row.reason,
+                row.client_order_id
+            ],
+        )?;
+        Ok(changes > 0)
+    }
+
+    pub fn dedupe_duplicate_local_fills(&self, era: &str) -> Result<usize, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let pairs: Vec<(i64, String, i64, Option<String>)> = {
+            let mut stmt = tx.prepare(
+                "SELECT l.fill_id, l.client_order_id, e.fill_id, e.client_order_id
+                 FROM ledger_fills l
+                 JOIN ledger_fills e
+                   ON e.era = l.era
+                  AND e.symbol = l.symbol
+                  AND e.side = l.side
+                  AND e.qty_micro = l.qty_micro
+                  AND ABS(e.ts_ms - l.ts_ms) <= 15000
+                 WHERE l.era = ?1
+                   AND l.reason = 'Calibrated Halal Spot execution'
+                   AND l.client_order_id IS NOT NULL
+                   AND e.reason = 'Synced exchange Spot fill'
+                 ORDER BY l.fill_id ASC, ABS(e.ts_ms - l.ts_ms) ASC, e.fill_id ASC",
+            )?;
+            let rows = stmt.query_map(params![era], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            out
+        };
+
+        let mut deleted_local = std::collections::BTreeSet::new();
+        let mut assigned_exchange = std::collections::BTreeSet::new();
+        let mut deleted = 0usize;
+        for (local_fill_id, local_cid, ex_fill_id, ex_cid) in pairs {
+            if !deleted_local.insert(local_fill_id) {
+                continue;
+            }
+            if ex_cid.is_none() && assigned_exchange.insert(ex_fill_id) {
+                tx.execute(
+                    "UPDATE ledger_fills SET client_order_id = ?1
+                     WHERE era = ?2 AND fill_id = ?3 AND client_order_id IS NULL",
+                    params![local_cid, era, ex_fill_id],
+                )?;
+            }
+            let changes = tx.execute(
+                "DELETE FROM ledger_fills WHERE era = ?1 AND fill_id = ?2",
+                params![era, local_fill_id],
+            )?;
+            deleted += changes;
+        }
+        tx.commit()?;
+        Ok(deleted)
     }
 
     pub fn list_fills(&self, era: &str, limit: usize) -> Result<Vec<LedgerFillRow>, StoreError> {
@@ -1839,6 +1980,8 @@ impl SqliteStore {
             "calibration",
             "trade_cursors",
             "holding_baseline_px",
+            "held_floors",
+            "halted_orders",
         ] {
             let old_key = format!("{prefix}:testnet");
             let new_key = format!("{prefix}:paper");
@@ -2403,6 +2546,280 @@ mod tests {
         assert_eq!(
             store.list_decision_cycles("paper", 10).expect("list").len(),
             1
+        );
+    }
+
+    #[test]
+    fn fill_dedup_and_outcome_journal_preserve_distinct_trades() {
+        let mut store = SqliteStore::open_in_memory().expect("mem db");
+        let base_ts = 1_798_700_000_000_i64;
+
+        let mk_fill = |era: &str,
+                       fill_id: u64,
+                       ts_ms: i64,
+                       symbol: &str,
+                       side: &str,
+                       qty_micro: i64,
+                       reason: &str,
+                       client_order_id: Option<&str>| LedgerFillRow {
+            era: era.to_string(),
+            fill_id,
+            ts_ms,
+            symbol: symbol.to_string(),
+            side: side.to_string(),
+            qty_micro,
+            price_micro: 90_000_000_000,
+            gross_micro: 90_000_000,
+            fee_micro: 90_000,
+            realized_pnl_micro: 0,
+            reason: reason.to_string(),
+            client_order_id: client_order_id.map(str::to_string),
+        };
+
+        // 1. insert_fill_deduped
+        let local_1 = mk_fill(
+            "paper",
+            1,
+            base_ts,
+            "BTC",
+            "BUY",
+            1_000,
+            "Calibrated Halal Spot execution",
+            Some("cid-1"),
+        );
+        assert!(store.insert_fill_deduped("paper", &local_1).expect("insert local"));
+        // Duplicate client_order_id skipped.
+        let dup_cid = mk_fill(
+            "paper",
+            2,
+            base_ts + 60_000,
+            "ETH",
+            "BUY",
+            5_000,
+            "Calibrated Halal Spot execution",
+            Some("cid-1"),
+        );
+        assert!(!store.insert_fill_deduped("paper", &dup_cid).expect("dup cid"));
+        // Synced exchange fill within 15s inclusive window skipped.
+        let synced_dup = mk_fill(
+            "paper",
+            3,
+            base_ts + 15_000,
+            "BTC",
+            "BUY",
+            1_000,
+            "Synced exchange Spot fill",
+            None,
+        );
+        assert!(!store
+            .insert_fill_deduped("paper", &synced_dup)
+            .expect("synced dup"));
+        // Negative case: synced fill with client_order_id None separated by > 15s NOT collapsed.
+        let synced_later = mk_fill(
+            "paper",
+            4,
+            base_ts + 15_001,
+            "BTC",
+            "BUY",
+            1_000,
+            "Synced exchange Spot fill",
+            None,
+        );
+        assert!(store
+            .insert_fill_deduped("paper", &synced_later)
+            .expect("synced >15s"));
+        // Negative case: synced fill within 15s but different qty_micro NOT collapsed.
+        let synced_diff_qty = mk_fill(
+            "paper",
+            5,
+            base_ts + 2_000,
+            "BTC",
+            "BUY",
+            1_500,
+            "Synced exchange Spot fill",
+            None,
+        );
+        assert!(store
+            .insert_fill_deduped("paper", &synced_diff_qty)
+            .expect("synced diff qty"));
+        // Era isolation: identical fill allowed in "live".
+        let live_fill = mk_fill(
+            "live",
+            1,
+            base_ts,
+            "BTC",
+            "BUY",
+            1_000,
+            "Calibrated Halal Spot execution",
+            Some("cid-1"),
+        );
+        assert!(store
+            .insert_fill_deduped("live", &live_fill)
+            .expect("live fill"));
+        assert_eq!(store.list_fills("paper", 20).expect("paper fills").len(), 3);
+
+        // 2. dedupe_duplicate_local_fills (pre-existing duplicate pairs inserted directly)
+        store
+            .insert_fill(
+                "paper",
+                &mk_fill(
+                    "paper",
+                    10,
+                    base_ts + 100_000,
+                    "SOL",
+                    "BUY",
+                    2_000,
+                    "Calibrated Halal Spot execution",
+                    Some("cid-sol-dup"),
+                ),
+            )
+            .expect("sol local");
+        store
+            .insert_fill(
+                "paper",
+                &mk_fill(
+                    "paper",
+                    11,
+                    base_ts + 105_000,
+                    "SOL",
+                    "BUY",
+                    2_000,
+                    "Synced exchange Spot fill",
+                    None,
+                ),
+            )
+            .expect("sol ex");
+        // Distinct trade > 15s apart must NOT be collapsed.
+        store
+            .insert_fill(
+                "paper",
+                &mk_fill(
+                    "paper",
+                    12,
+                    base_ts + 125_000,
+                    "SOL",
+                    "BUY",
+                    2_000,
+                    "Calibrated Halal Spot execution",
+                    Some("cid-sol-distinct"),
+                ),
+            )
+            .expect("sol distinct ts");
+        // Distinct trade with different qty must NOT be collapsed.
+        store
+            .insert_fill(
+                "paper",
+                &mk_fill(
+                    "paper",
+                    13,
+                    base_ts + 106_000,
+                    "SOL",
+                    "BUY",
+                    3_000,
+                    "Calibrated Halal Spot execution",
+                    Some("cid-sol-qty"),
+                ),
+            )
+            .expect("sol distinct qty");
+        // Matching pair in "live" era must not be touched by "paper" cleanup.
+        store
+            .insert_fill(
+                "live",
+                &mk_fill(
+                    "live",
+                    10,
+                    base_ts + 100_000,
+                    "SOL",
+                    "BUY",
+                    2_000,
+                    "Calibrated Halal Spot execution",
+                    Some("cid-live-sol"),
+                ),
+            )
+            .expect("live sol local");
+        store
+            .insert_fill(
+                "live",
+                &mk_fill(
+                    "live",
+                    11,
+                    base_ts + 101_000,
+                    "SOL",
+                    "BUY",
+                    2_000,
+                    "Synced exchange Spot fill",
+                    None,
+                ),
+            )
+            .expect("live sol ex");
+
+        assert_eq!(store.dedupe_duplicate_local_fills("paper").expect("dedupe"), 1);
+        assert_eq!(
+            store.dedupe_duplicate_local_fills("paper").expect("idempotent"),
+            0
+        );
+        let after = store.list_fills("paper", 50).expect("after");
+        assert!(after.iter().all(|f| f.fill_id != 10));
+        assert!(after.iter().any(|f| f.fill_id == 12));
+        assert!(after.iter().any(|f| f.fill_id == 13));
+        let sol_ex = after.iter().find(|f| f.fill_id == 11).expect("sol ex row");
+        assert_eq!(sol_ex.client_order_id.as_deref(), Some("cid-sol-dup"));
+        assert_eq!(store.list_fills("live", 50).expect("live intact").len(), 3);
+
+        // 3. list_outcome_journal filters kind='outcome' & era, takes latest N, returns ascending.
+        let mk_entry = |seq: u64, ts_ms: u64, kind: &str, sym: Option<&str>, msg: &str| {
+            JournalEntry {
+                seq,
+                ts_ms,
+                kind: kind.to_string(),
+                symbol: sym.map(str::to_string),
+                message: msg.to_string(),
+                data: Some(serde_json::json!({ "seq": seq })),
+            }
+        };
+        store
+            .insert_journal_entry("paper", &mk_entry(1, 100, "outcome", Some("BTC"), "o1"))
+            .expect("o1");
+        store
+            .insert_journal_entry("paper", &mk_entry(2, 200, "info", Some("BTC"), "info"))
+            .expect("info");
+        store
+            .insert_journal_entry("paper", &mk_entry(3, 300, "outcome", Some("ETH"), "o2"))
+            .expect("o2");
+        store
+            .insert_journal_entry("paper", &mk_entry(4, 300, "outcome", Some("SOL"), "o3"))
+            .expect("o3");
+        store
+            .insert_journal_entry("live", &mk_entry(5, 400, "outcome", Some("BTC"), "live_o"))
+            .expect("live_o");
+
+        let outcomes = store.list_outcome_journal("paper", 2).expect("outcomes");
+        assert_eq!(outcomes.len(), 2);
+        assert_eq!(outcomes[0].seq, 3);
+        assert_eq!(outcomes[0].message, "o2");
+        assert_eq!(outcomes[1].seq, 4);
+        assert_eq!(outcomes[1].message, "o3");
+
+        // 4. normalize_paper_era migrates held_floors and halted_orders KV keys.
+        store
+            .set_kv("held_floors:testnet", &serde_json::json!({ "BTC": 88000 }))
+            .expect("set held_floors");
+        store
+            .set_kv("halted_orders:testnet", &serde_json::json!(["cid-9"]))
+            .expect("set halted_orders");
+        store.normalize_paper_era().expect("normalize");
+        assert!(store.get_kv("held_floors:testnet").expect("old floors").is_none());
+        assert!(store
+            .get_kv("halted_orders:testnet")
+            .expect("old halted")
+            .is_none());
+        assert_eq!(
+            store.get_kv("held_floors:paper").expect("new floors"),
+            Some(serde_json::json!({ "BTC": 88000 }))
+        );
+        assert_eq!(
+            store.get_kv("halted_orders:paper").expect("new halted"),
+            Some(serde_json::json!(["cid-9"]))
         );
     }
 }

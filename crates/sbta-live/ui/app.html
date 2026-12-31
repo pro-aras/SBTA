@@ -104,6 +104,8 @@ html[data-theme="dark"] {
   --hero-well-border: rgba(255, 255, 255, 0.085);
   --tip-bg: #1E2028;
   --tip-border: rgba(255, 255, 255, 0.16);
+  --glass-bg: rgba(20, 21, 28, 0.76);
+  --spec-rim: rgba(255, 255, 255, 0.11);
   --backdrop: rgba(4, 5, 8, 0.72);
 }
 
@@ -154,6 +156,8 @@ html[data-theme="light"] {
   --hero-well-border: rgba(15, 23, 42, 0.09);
   --tip-bg: #151925;
   --tip-border: rgba(15, 23, 42, 0.14);
+  --glass-bg: rgba(255, 255, 255, 0.80);
+  --spec-rim: rgba(255, 255, 255, 0.96);
   --backdrop: rgba(15, 23, 42, 0.45);
 }
 
@@ -257,7 +261,7 @@ html[data-blur="1"] .blur-sensitive { filter: blur(9px); user-select: none; }
 
 .wavy-track {
   width: 100%;
-  height: 11px;
+  height: 22px;
   overflow: hidden;
   border-radius: 999px;
   display: block;
@@ -273,6 +277,27 @@ html[data-paused="1"] .wavy-flow { animation-play-state: paused; }
   }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .topbar, .notif-panel, .dd-menu, .cal-toast-card, .toast, .modal-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .topbar {
+    background: var(--surface-high) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .topbar, .card, .notif-panel, .dd-menu, .modal-card {
+    border-color: var(--outline-strong) !important;
+  }
+  .topbar {
+    background: var(--surface-high) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
 /* ── Auto-Resizing Floating Capsule Top Toolbar ── */
 .topbar-shell {
   position: sticky;
@@ -284,14 +309,14 @@ html[data-paused="1"] .wavy-flow { animation-play-state: paused; }
 }
 
 .topbar {
-  min-height: 58px;
-  padding: 6px 10px 6px 14px;
+  min-height: 54px;
+  padding: 5px 8px 5px 12px;
   border-radius: 999px;
-  background: var(--surface-high);
+  background: var(--glass-bg);
   border: 1px solid var(--outline);
-  box-shadow: var(--toolbar-shadow);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  box-shadow: var(--toolbar-shadow), inset 0 1px 0 var(--spec-rim);
+  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -304,6 +329,14 @@ html[data-paused="1"] .wavy-flow { animation-play-state: paused; }
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.tb-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .brand-wrap {
@@ -327,9 +360,9 @@ html[data-paused="1"] .wavy-flow { animation-play-state: paused; }
 /* Sculpted Tonal Status Chip (>= 44x44px tap target in topbar) */
 .tonal-chip {
   position: relative;
-  min-height: 45px;
-  min-width: 45px;
-  padding: 4px 13px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 12px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -427,15 +460,15 @@ html[data-theme="dark"] .pulse-dot::after {
 }
 
 .topbar .btn {
-  min-height: 45px;
-  min-width: 45px;
+  min-height: 44px;
+  min-width: 44px;
 }
 
 .btn-icon-only {
-  width: 45px;
-  height: 45px;
-  min-width: 45px;
-  min-height: 45px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
 }
 
@@ -562,12 +595,12 @@ html[data-theme="dark"] .notif-badge {
   font-weight: 660;
 }
 .topbar .conn-btn {
-  min-height: 45px;
-  min-width: 45px;
-  padding: 4px 12px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 11px;
 }
 .topbar .conn-btn[data-on="1"] {
-  padding-inline: 14px;
+  padding-inline: 13px;
 }
 .conn-group.sm .conn-btn { min-height: 30px; padding: 3px 10px; font-size: 11.2px; }
 .conn-group.sm .conn-btn[data-on="1"] { padding-inline: 13px; }
@@ -578,109 +611,111 @@ html[data-theme="light"] .conn-btn[data-on="1"] {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.11);
 }
 
-/* Floating Back Button on the LEFT of Topbar in Settings */
+/* Floating Back Button on the LEFT of Topbar in Settings (tonal glass capsule) */
 .btn-back-ov {
   display: none;
-  gap: 6px;
+  gap: 7px;
+  padding: 4px 14px;
+  background: var(--surface-high);
+  color: var(--ink-1);
+  border: 1px solid var(--outline-strong);
+  box-shadow: inset 0 1px 0 var(--spec-rim);
+}
+.btn-back-ov:hover:not(:disabled) {
+  background: var(--surface-highest);
+}
+.settings-nav-title {
+  display: none;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 660;
+  color: var(--ink-2);
+  padding-left: 6px;
+  border-left: 1px solid var(--outline);
+  margin-left: 2px;
+  white-space: nowrap;
 }
 html[data-view="settings"] .btn-back-ov { display: inline-flex; }
-html[data-view="settings"] .btn-open-settings { display: none; }
+html[data-view="settings"] .settings-nav-title { display: inline-flex; }
+html[data-view="settings"] .btn-open-settings,
+html[data-view="settings"] .brand-wrap,
+html[data-view="settings"] #top-venue-btn,
+html[data-view="settings"] .tb-center,
+html[data-view="settings"] #btn-toggle-pause { display: none; }
 
 /* ── Main Stage ── */
 .stage {
   max-width: 1560px;
   margin: 0 auto;
-  padding: 13px 16px 28px;
+  padding: 12px 16px 28px;
 }
 
 .view-panel { display: none; }
 html[data-view="overview"] .view-overview { display: block; animation: viewInLeft var(--dur-default-spatial) var(--spring-default-effects); }
 html[data-view="settings"] .view-settings { display: block; animation: viewInRight var(--dur-default-spatial) var(--spring-default-effects); }
 
-/* ── Overview Live Time, Calendar & Personal Greeting Bar ── */
+/* ── Overview Live Time, Calendar & Personal Greeting Strip (calm typography, no pill clutter) ── */
 .greeting-bar {
-  background: var(--surface);
-  border: 1px solid var(--outline);
-  border-radius: 24px;
-  padding: 11px 16px;
-  margin-bottom: 12px;
-  box-shadow: var(--card-shadow);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 4px 4px 10px;
+  margin-bottom: 4px;
+  box-shadow: none;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 16px;
   flex-wrap: wrap;
 }
 .greeting-left {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
 }
 .greeting-headline {
   font-family: var(--font-display);
-  font-size: clamp(16px, 2.2vw, 19.5px);
+  font-size: clamp(18px, 2.2vw, 22px);
   font-weight: 720;
-  letter-spacing: -0.02em;
-}
-.btn-personalize-name {
-  min-height: 45px;
-  min-width: 45px;
-  padding: 0 12px;
-  border-radius: 999px;
-  font-size: 11.4px;
-  font-weight: 600;
-  color: var(--ink-2);
-  background: var(--surface-high);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: background 150ms var(--e-std), color 150ms var(--e-std), transform 150ms var(--press);
-}
-.btn-personalize-name:hover { color: var(--ink-1); background: var(--surface-highest); }
-.btn-personalize-name:active { transform: scale(0.97); }
-.greeting-inline-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.greeting-name-inp {
-  height: 36px;
-  width: 176px;
-  max-width: 100%;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--info-border);
-  background: var(--surface-high);
+  letter-spacing: -0.025em;
   color: var(--ink-1);
-  font-size: 12.4px;
 }
 .greeting-calendars {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   flex-wrap: wrap;
   min-width: 0;
+  font-size: 12px;
+  color: var(--ink-2);
 }
 .cal-sync-chip {
-  min-height: 30px;
-  padding: 4px 11px;
-  border-radius: 999px;
-  background: var(--surface-high);
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 560;
+  font-size: 12px;
+  font-weight: 520;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   white-space: nowrap;
 }
+.cal-sync-chip + .cal-sync-chip::before {
+  content: '\00b7';
+  margin: 0 8px;
+  color: var(--ink-3);
+  font-weight: 700;
+}
 .cal-sync-chip.hijri {
-  background: var(--gold-tonal);
+  background: transparent;
   color: var(--gold);
-  font-weight: 640;
+  font-weight: 620;
+}
+.greeting-calendars .pill.gold {
+  margin-left: 8px;
 }
 
 /* ── Connect API Key Onboarding Banner ── */
@@ -772,13 +807,48 @@ html[data-shot="0"] .card.entering {
 }
 .card.is-dragging {
   z-index: 45;
-  border-color: var(--info-border);
+  opacity: 0.28;
+  border-color: var(--outline);
+  box-shadow: none;
+}
+.card-drag-ghost {
+  position: fixed;
+  z-index: 95;
+  pointer-events: none;
+  margin: 0 !important;
   box-shadow: var(--elevated-shadow);
+  border-color: var(--info-border);
+  transform-origin: center center;
   opacity: 0.96;
+  will-change: transform;
+}
+.card-drop-placeholder {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  border-radius: 26px;
+  border: 2px dashed var(--info-border);
+  background: var(--info-tonal);
+  transition: transform 200ms var(--e-std), opacity 160ms var(--e-std);
 }
 .card.drop-target-hint {
   outline: 2px dashed var(--info-border);
   outline-offset: 2px;
+}
+/* In-place sibling pair pinning when Portfolio is expanded at slot 1 without stretching slot 0 */
+@media (min-width: 1141px) {
+  .card[data-pair-row="1"][data-pair-slot="left"] {
+    grid-row: 1;
+    grid-column: 1 / span 6;
+  }
+  .card[data-pair-row="1"][data-pair-slot="right"] {
+    grid-row: 1;
+    grid-column: 7 / span 6;
+  }
+  .card[data-pair-row="2"][data-col-span="12"] {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 
 .card .expand-drawer {
@@ -840,29 +910,40 @@ html[data-shot="0"] .card.entering {
   color: var(--ink-2);
 }
 
-/* Tactile Card Drag Handle (>= 44x44px hit target, stops click propagation) */
+/* Tactile Card Drag Handle (>= 44x44px hit target, calm at rest, stops click propagation) */
 .card-drag-handle {
-  width: 45px;
-  height: 45px;
-  min-width: 45px;
-  min-height: 45px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   margin: -6px 0 -6px -8px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--ink-3);
+  opacity: 0.42;
   cursor: grab;
   touch-action: none;
   flex-shrink: 0;
-  transition: background 150ms var(--e-std), color 150ms var(--e-std), transform 150ms var(--press);
+  transition: opacity 150ms var(--e-std), background 150ms var(--e-std), color 150ms var(--e-std), transform 150ms var(--press);
+}
+.card:hover .card-drag-handle,
+.card:focus-within .card-drag-handle,
+.card-drag-handle:focus-visible {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .card-drag-handle { opacity: 0.72; }
 }
 .card-drag-handle:hover {
+  opacity: 1;
   background: var(--surface-high);
   color: var(--ink-1);
 }
 .card-drag-handle:active {
   cursor: grabbing;
+  opacity: 1;
   background: var(--info-tonal);
   color: var(--info);
   transform: scale(0.94);
@@ -1333,15 +1414,15 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
   min-width: 0;
 }
 
-/* ── Specific Live Activity Console & Per-Activity Distinct SVG Badges ── */
+/* ── Specific Live Activity Console (Flattened: max 1 tonal surface + hairline dividers) ── */
 .live-console {
-  background: var(--surface-high);
-  border: 1px solid var(--info-border);
+  background: var(--surface-low);
+  border: 0;
   border-radius: 18px;
-  padding: 12px 13px;
+  padding: 11px 13px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
 }
 .lc-meta {
@@ -1430,9 +1511,10 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
   overflow-wrap: anywhere;
 }
 .lc-section-box {
-  background: var(--surface-low);
-  border-radius: 14px;
-  padding: 8px 10px;
+  background: transparent;
+  border-radius: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--outline);
   min-width: 0;
 }
 .lc-sec-head {
@@ -1517,16 +1599,18 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
 .sit-checks-stack {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 0;
   min-width: 0;
 }
 .sit-check-item {
-  background: var(--surface-high);
-  border: 1px solid var(--outline);
-  border-radius: 12px;
-  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--outline);
+  border-radius: 0;
+  padding: 8px 2px;
   min-width: 0;
 }
+.sit-check-item:first-child { border-top: 0; padding-top: 2px; }
 .sit-check-title {
   display: flex;
   align-items: center;
@@ -1552,15 +1636,17 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
   min-width: 0;
 }
 .coin-verdict-row {
-  background: var(--surface-low);
-  border: 1px solid var(--outline);
-  border-radius: 10px;
-  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--outline);
+  border-radius: 0;
+  padding: 6px 2px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
+.coin-verdict-row:first-child { border-top: 0; }
 .coin-verdict-head {
   display: flex;
   align-items: center;
@@ -2131,6 +2217,15 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   color: var(--ink-2);
   line-height: 1.48;
 }
+.modal-error {
+  font-size: 11.8px;
+  font-weight: 600;
+  color: var(--neg);
+  background: var(--neg-tonal);
+  border: 1px solid var(--neg-border);
+  border-radius: 12px;
+  padding: 7px 11px;
+}
 .modal-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2205,9 +2300,9 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 }
 
 .toast {
-  pointer-events: none;
+  pointer-events: auto;
   max-width: 100%;
-  padding: 10px 18px;
+  padding: 9px 16px;
   border-radius: 999px;
   background: var(--surface-highest);
   border: 1px solid var(--info-border);
@@ -2216,11 +2311,26 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   font-weight: 620;
   text-align: center;
   box-shadow: var(--elevated-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   opacity: 0;
   transform: translateY(-8px) scale(0.97);
   transition: opacity 170ms var(--e-std), transform 170ms var(--e-std);
   overflow-wrap: anywhere;
 }
+.toast:not(.show) { pointer-events: none; }
+.toast-undo-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--info-tonal);
+  color: var(--info);
+  font-size: 11.4px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.toast-undo-btn:hover { filter: brightness(1.1); }
 .toast.show {
   opacity: 1;
   transform: translateY(0) scale(1);
@@ -2352,8 +2462,8 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 }
 
 /* ── Viewport Media Queries (Placed Physically After All Base Rules) ── */
-@media (max-width: 1180px) {
-  .ticker-chip { display: none; }
+@media (max-width: 1120px) {
+  .tb-center, .ticker-chip { display: none; }
 }
 
 @media (max-width: 1140px) {
@@ -2377,7 +2487,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 @media (max-width: 860px) {
   .blur-text-lbl, .settings-btn-lbl { display: none; }
   #blur-btn, #open-settings-btn {
-    width: 45px;
+    width: 44px;
     padding: 0;
   }
 }
@@ -2388,29 +2498,59 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     padding-right: 10px;
   }
   .topbar {
-    border-radius: 26px;
-    padding: 7px 9px;
+    border-radius: 22px;
+    padding: 2px 6px;
     flex-wrap: wrap;
-    gap: 6px;
+    row-gap: 2px;
+    column-gap: 6px;
+    min-height: 0;
+  }
+  .topbar::after {
+    content: '';
+    order: 3;
+    width: 100%;
+    height: 0;
   }
   .tb-left {
+    order: 1;
     flex: 1 1 auto;
     min-width: 0;
+    gap: 6px;
   }
-  .tb-right {
-    flex: 0 0 auto;
+  .tb-right, .tb-utility {
+    display: contents;
   }
-  .tb-utility {
-    width: 100%;
-    justify-content: space-between;
-    padding-top: 5px;
-    border-top: 1px solid var(--outline);
+  #notif-bell-btn { order: 2; }
+  #open-settings-btn { order: 3; }
+  #btn-toggle-pause {
+    order: 4;
+    flex: 1 1 auto;
+    min-width: 84px;
+    padding: 4px 10px;
+  }
+  #blur-btn {
+    order: 5;
+    width: 44px;
+    padding: 0;
+  }
+  .tb-theme-group {
+    order: 6;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+  .tb-theme-group .conn-btn {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+  .tb-theme-group .conn-btn[data-on="1"] {
+    padding-inline: 0;
   }
   .brand-name {
     display: none;
   }
   #top-venue-btn {
-    max-width: 132px;
+    max-width: 136px;
     padding: 4px 10px;
     overflow: hidden;
   }
@@ -2418,9 +2558,17 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  html[data-view="settings"] #top-venue-btn,
-  html[data-view="settings"] #btn-toggle-pause {
-    display: none;
+  html[data-view="settings"] #blur-btn {
+    margin-left: auto;
+  }
+  .settings-nav-title {
+    font-size: 13px;
+  }
+  .greeting-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 4px 2px 8px;
   }
   .notif-panel {
     left: 50%;
@@ -2489,10 +2637,11 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 <div class="topbar-shell" id="topbar-shell">
   <header class="topbar" id="topbar">
     <div class="tb-left">
-      <button type="button" class="btn btn-filled btn-back-ov" id="back-overview-btn" aria-label="Return to Overview">
+      <button type="button" class="btn btn-back-ov" id="back-overview-btn" aria-label="Return to Overview">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
         <span>Overview</span>
       </button>
+      <span class="settings-nav-title" aria-hidden="true">Account</span>
       <div class="brand-wrap">
         <img class="brand-logo" src="data:image/png;base64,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" alt="SBTA">
         <span class="brand-name">SBTA</span>
@@ -2501,9 +2650,12 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         <span class="status-dot"></span>
         <span id="top-venue-lbl">No API Key</span>
       </button>
+    </div>
+
+    <div class="tb-center">
       <div class="ticker-chip">
         <span class="pulse-dot"></span>
-        <span class="num" id="top-ticker-lbl">Spot · Syncing quotes</span>
+        <span class="num" id="top-ticker-lbl">BTC Syncing</span>
       </div>
     </div>
 
@@ -2534,7 +2686,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
         <span class="blur-text-lbl" id="blur-lbl">Hide</span>
       </button>
-      <div class="conn-group" role="group" aria-label="Appearance">
+      <div class="conn-group tb-theme-group" role="group" aria-label="Appearance">
         <button type="button" class="conn-btn" data-theme-set="light" data-on="0" aria-label="Light theme">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg>
           <span class="theme-label">Light</span>
@@ -2599,15 +2751,6 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     <section class="greeting-bar" id="overview-greeting-bar">
       <div class="greeting-left">
         <h1 class="greeting-headline" id="greeting-headline">Good morning</h1>
-        <button type="button" class="btn-personalize-name" id="btn-edit-greeting-name" title="Personalize your greeting name">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span id="btn-edit-greeting-lbl">Add name</span>
-        </button>
-        <div class="greeting-inline-form" id="greeting-name-editor" hidden>
-          <input class="greeting-name-inp" id="inp-greeting-name" type="text" maxlength="48" placeholder="Your name" aria-label="Your name">
-          <button type="button" class="btn btn-sm btn-filled" id="btn-save-greeting-name">Save</button>
-          <button type="button" class="btn btn-sm" id="btn-cancel-greeting-name">Cancel</button>
-        </div>
       </div>
       <div class="greeting-calendars">
         <span class="cal-sync-chip num" id="live-clock-pill">00:00:00</span>
@@ -2872,13 +3015,13 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 
             <div class="fc-gauge-wrap">
               <span class="num">Floor</span>
-              <svg class="wavy-track" viewBox="0 0 240 16" preserveAspectRatio="xMidYMid slice" aria-label="Live scan wave">
-                <line x1="0" y1="8" x2="240" y2="8" stroke="var(--surface-low)" stroke-width="3" stroke-linecap="round"/>
+              <svg class="wavy-track" viewBox="0 0 240 22" preserveAspectRatio="none" aria-label="Live scan wave">
+                <line x1="0" y1="11" x2="240" y2="11" stroke="var(--surface-highest)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
                 <g clip-path="url(#waveClipLive)">
-                  <path class="wavy-flow" d="M 0 8 Q 7 2 14 8 T 28 8 T 42 8 T 56 8 T 70 8 T 84 8 T 98 8 T 112 8 T 126 8 T 140 8 T 154 8 T 168 8 T 182 8 T 196 8 T 210 8 T 224 8 T 238 8 T 252 8 T 266 8" fill="none" stroke="var(--ch-info)" stroke-width="2.6" stroke-linecap="round"/>
+                  <path class="wavy-flow" vector-effect="non-scaling-stroke" d="M 0 11 Q 7 4 14 11 T 28 11 T 42 11 T 56 11 T 70 11 T 84 11 T 98 11 T 112 11 T 126 11 T 140 11 T 154 11 T 168 11 T 182 11 T 196 11 T 210 11 T 224 11 T 238 11 T 252 11 T 266 11 T 280 11" fill="none" stroke="var(--ch-info)" stroke-width="2.4" stroke-linecap="round"/>
                 </g>
-                <defs><clipPath id="waveClipLive"><rect x="40" y="0" width="160" height="16" rx="4"/></clipPath></defs>
-                <line x1="120" y1="2" x2="120" y2="14" stroke="var(--outline-strong)" stroke-width="1.5"/>
+                <defs><clipPath id="waveClipLive"><rect x="34" y="0" width="172" height="22" rx="4"/></clipPath></defs>
+                <line x1="120" y1="3" x2="120" y2="19" stroke="var(--outline-strong)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
               </svg>
               <span class="num">Target</span>
               <span class="pill num" id="lc-gauge-pill">Standby</span>
@@ -3191,6 +3334,15 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             </button>
             <div class="collapse-panel">
               <div class="grp-list" id="trades-overflow-list"></div>
+            </div>
+          </div>
+          <div class="collapse-block" id="collapse-trades-archive" data-collapse-key="trades_archive_v1" data-open="0" hidden>
+            <button type="button" class="collapse-trigger" data-toggle-collapse="trades_archive_v1">
+              <span id="lbl-trades-archive">Archived V1 history</span>
+              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="collapse-panel">
+              <div class="grp-list" id="trades-archive-list"></div>
             </div>
           </div>
         </div>
@@ -3617,6 +3769,28 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   </div>
 </div>
 
+<!-- Custom Themed Backup Passphrase Modal (Zero hardcoded keys, zero native dialogs) -->
+<div class="modal-backdrop" id="backup-passphrase-modal" hidden role="dialog" aria-modal="true" aria-labelledby="backup-modal-title">
+  <div class="modal-card">
+    <div class="card-title-row">
+      <span class="pill info" id="backup-modal-badge">Encrypted Backup</span>
+      <h2 class="modal-title" id="backup-modal-title">Enter Backup Passphrase</h2>
+    </div>
+    <p class="modal-body" id="backup-modal-body">
+      Choose a passphrase of at least 8 characters to encrypt your local backup archive. Store it safely; it is never saved on this device.
+    </p>
+    <div class="field-wrap">
+      <label class="field-label" for="inp-backup-passphrase">Passphrase</label>
+      <input class="field-input" id="inp-backup-passphrase" type="password" autocomplete="new-password" spellcheck="false" placeholder="Minimum 8 characters">
+    </div>
+    <div class="modal-error" id="backup-modal-error" hidden></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="btn-cancel-backup-modal">Cancel</button>
+      <button type="button" class="btn btn-filled" id="btn-submit-backup-modal">Continue</button>
+    </div>
+  </div>
+</div>
+
 <script>
 
 const STORAGE_KEY = 'sbta_workspace_v2';
@@ -3832,6 +4006,9 @@ const state = {
   purificationUsd: 0,
   elapsedLunarDays: 0,
   holdings: [],
+  equityCurve: [],
+  learningHistory: null,
+  recentFills: [],
   flowItems: [],
   liveActivity: {
     activityKind: 'scanning',
@@ -4253,12 +4430,6 @@ function renderGreetingAndCalendars() {
   const hlEl = document.getElementById('greeting-headline');
   if (hlEl && hlEl.textContent !== greetTxt) hlEl.textContent = greetTxt;
 
-  const editLbl = document.getElementById('btn-edit-greeting-lbl');
-  if (editLbl) {
-    const nextLbl = trimmedName ? 'Edit name' : 'Add name';
-    if (editLbl.textContent !== nextLbl) editLbl.textContent = nextLbl;
-  }
-
   const inpSettingsName = document.getElementById('inp-user-name');
   if (inpSettingsName && document.activeElement !== inpSettingsName) {
     inpSettingsName.value = trimmedName;
@@ -4432,14 +4603,30 @@ function areaSpark(vals, w, h, col, gid) {
 }
 
 let toastT = null;
-function showToast(msg) {
+function showToast(msg, actionLabel, actionFn) {
   updateTopbarBottomVar();
   const el = document.getElementById('toast');
   if (!el) return;
-  el.textContent = sanitizeCopy(msg);
+  el.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = sanitizeCopy(msg);
+  el.appendChild(span);
+  if (actionLabel && typeof actionFn === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo-btn';
+    btn.textContent = sanitizeCopy(actionLabel);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      el.classList.remove('show');
+      clearTimeout(toastT);
+      actionFn();
+    });
+    el.appendChild(btn);
+  }
   el.classList.add('show');
   clearTimeout(toastT);
-  toastT = setTimeout(() => el.classList.remove('show'), 2700);
+  toastT = setTimeout(() => el.classList.remove('show'), actionFn ? 4200 : 2700);
 }
 
 // ── Startup / Re-Open & Manual Calibration Top-Center Progress Banner ──
@@ -4870,6 +5057,58 @@ function applySmartGridLayout() {
   const visible = visibleCardOrder();
   const expanded = new Set(state.expandedList.filter(id => visible.includes(id)));
 
+  // Reset any previous pair-row pins
+  visible.forEach(id => {
+    const el = document.getElementById('card-' + id);
+    if (el) {
+      el.removeAttribute('data-pair-row');
+      el.removeAttribute('data-pair-slot');
+    }
+  });
+
+  // Special in-place protection: when Portfolio is expanded at slot 1 (e.g. ['activity', 'portfolio', 'holdings', ...]),
+  // keep Activity & Holdings paired neatly as compact span-6 siblings in row 1 while Portfolio expands full-width in row 2
+  // without stretching Activity to span 12 above Portfolio.
+  if (expanded.size === 1 && expanded.has('portfolio') && visible.indexOf('portfolio') === 1 && visible.length >= 3) {
+    const firstId = visible[0];
+    const thirdId = visible[2];
+    const firstEl = document.getElementById('card-' + firstId);
+    const pfEl = document.getElementById('card-portfolio');
+    const thirdEl = document.getElementById('card-' + thirdId);
+    if (firstEl) {
+      firstEl.setAttribute('data-expanded', '0');
+      firstEl.setAttribute('data-col-span', '6');
+      firstEl.setAttribute('data-tablet-full', '0');
+      firstEl.setAttribute('data-pair-row', '1');
+      firstEl.setAttribute('data-pair-slot', 'left');
+    }
+    if (pfEl) {
+      pfEl.setAttribute('data-expanded', '1');
+      pfEl.setAttribute('data-col-span', '12');
+      pfEl.setAttribute('data-tablet-full', '1');
+      pfEl.setAttribute('data-pair-row', '2');
+    }
+    if (thirdEl) {
+      thirdEl.setAttribute('data-expanded', '0');
+      thirdEl.setAttribute('data-col-span', '6');
+      thirdEl.setAttribute('data-tablet-full', '0');
+      thirdEl.setAttribute('data-pair-row', '1');
+      thirdEl.setAttribute('data-pair-slot', 'right');
+    }
+    const rest = visible.slice(3);
+    const spans = solveCompactRunSpans(rest);
+    const isOdd = (rest.length % 2) === 1;
+    rest.forEach((cid, idx) => {
+      const el = document.getElementById('card-' + cid);
+      if (!el) return;
+      el.setAttribute('data-expanded', '0');
+      el.setAttribute('data-col-span', String(spans[idx] || 6));
+      el.setAttribute('data-tablet-full', (isOdd && idx === 0) ? '1' : '0');
+    });
+    renderPfFull(state.pfTf);
+    return;
+  }
+
   // Partition visible cards in their EXACT in-place order into expanded cards (span 12)
   // and contiguous runs of compact sibling cards before, between, and after expanded cards.
   let run = [];
@@ -5133,25 +5372,74 @@ function renderHeaderAndAccountStatus() {
   }
 }
 
-function buildEquitySeries(count) {
+function fmtShortDate(tsMs) {
+  const ms = Number(tsMs || 0);
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const d = new Date(ms);
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return `${d.getDate()} ${mon}`;
+}
+
+function measureChartBox(svgEl, fallbackW, targetH) {
+  const rawW = svgEl ? svgEl.getBoundingClientRect().width : 0;
+  const w = rawW >= 120 ? Math.round(rawW) : fallbackW;
+  return { w, h: targetH };
+}
+
+function buildEquityPoints(count, tf) {
   const eq = Number(state.equityUsd || 0);
   const nc = Number(state.netCapitalUsd || 0);
+  // 1. Prefer real timestamped backend equityCurve snapshots
+  if (Array.isArray(state.equityCurve) && state.equityCurve.length >= 2) {
+    let raw = state.equityCurve
+      .map(pt => ({
+        tsMs: Number(pt.tsMs ?? pt.ts_ms ?? 0),
+        val: Number(pt.equityUsd ?? pt.equity_usd ?? 0)
+      }))
+      .filter(pt => Number.isFinite(pt.val));
+    if (tf && tf !== 'ALL' && raw.length >= 2) {
+      const spanMap = { '1D': 86400e3, '1W': 7 * 86400e3, '1M': 30 * 86400e3, '3M': 90 * 86400e3 };
+      const maxTs = raw[raw.length - 1].tsMs;
+      const winMs = spanMap[tf];
+      if (winMs && maxTs > 0) {
+        const filtered = raw.filter(pt => pt.tsMs >= maxTs - winMs);
+        if (filtered.length >= 2) raw = filtered;
+      }
+    }
+    if (raw.length >= 2) {
+      return {
+        isReal: true,
+        vals: raw.map(pt => pt.val),
+        labels: raw.map((pt, i) => pt.tsMs > 0 ? fmtShortDate(pt.tsMs) : `Pt ${i + 1}`)
+      };
+    }
+  }
+  // 2. Fall back to multi-month close values if genuinely recorded
   const keys = Object.keys(MONTHS).sort();
   if (keys.length >= 2) {
-    const pts = [];
+    const vals = [];
+    const labels = [];
     keys.forEach((k, idx) => {
       const m = MONTHS[k];
-      if (idx === 0) pts.push(Number(m.open || 0));
-      pts.push(Number(m.close || 0));
+      if (idx === 0) { vals.push(Number(m.open || 0)); labels.push(k + ' open'); }
+      vals.push(Number(m.close || 0));
+      labels.push(m.label || k);
     });
-    pts[pts.length - 1] = eq;
-    return pts;
+    vals[vals.length - 1] = eq;
+    return { isReal: true, vals, labels };
   }
-  if (eq <= 0 && nc <= 0) {
-    return Array.from({ length: count }, () => 0);
-  }
-  const start = nc > 0 ? nc : eq;
-  return Array.from({ length: count }, (_, i) => start + (eq - start) * (i / Math.max(1, count - 1)));
+  // 3. Honest flat baseline when fewer than 2 real snapshots exist (never draw a fake diagonal)
+  const flatVal = eq > 0 ? eq : (nc > 0 ? nc : 0);
+  const n = Math.max(2, count || 2);
+  return {
+    isReal: false,
+    vals: Array.from({ length: n }, () => flatVal),
+    labels: Array.from({ length: n }, (_, i) => i === n - 1 ? 'Now' : 'Waiting')
+  };
+}
+
+function buildEquitySeries(count) {
+  return buildEquityPoints(count).vals;
 }
 
 function renderPfVisuals() {
@@ -5231,42 +5519,69 @@ function renderPfVisuals() {
   setRing('alloc-seg-ready', 'ring-ready-arc', 'ring-ready-pct', 'alloc-ready-val', readyPct, readyUsd);
   setRing('alloc-seg-reserve', 'ring-res-arc', 'ring-res-pct', 'alloc-res-val', resPct, reservedUsd);
 
+  // Recent P&L bars: only render real months present (no phantom grey dashes when < 3 months!)
   const mKeys = Object.keys(MONTHS).sort().slice(-7);
-  const barVals = mKeys.length
-    ? mKeys.map(k => Number(MONTHS[k].pnl || 0))
-    : [0, 0, 0, 0, 0, 0, tp];
-  while (barVals.length < 7) barVals.unshift(0);
-  const maxBar = Math.max(1, ...barVals.map(v => Math.abs(v)));
   const barsSvg = document.getElementById('pf-7d-bars');
   if (barsSvg) {
-    barsSvg.innerHTML = barVals.map((v, i) => {
-      const h = Math.abs(v) < 0.005 ? 3 : Math.max(4, (Math.abs(v) / maxBar) * 20);
-      const y = v >= 0 ? 24 - h : 24;
-      const fill = Math.abs(v) < 0.005 ? 'var(--outline-strong)' : (v > 0 ? 'var(--ch-pos)' : 'var(--ch-neg)');
-      return `<rect x="${i * 25 + 4}" y="${y.toFixed(1)}" width="16" height="${h.toFixed(1)}" rx="4" fill="${fill}" opacity="${i === 6 ? '1' : '0.8'}"/>`;
-    }).join('') + `<line x1="0" y1="24" x2="180" y2="24" stroke="var(--outline-strong)"/>`;
+    const realBars = mKeys.length
+      ? mKeys.map(k => ({ label: (MONTHS[k].label || k).slice(0, 3), val: Number(MONTHS[k].pnl || 0) }))
+      : [{ label: 'Now', val: tp }];
+    const maxBar = Math.max(1, ...realBars.map(b => Math.abs(b.val)));
+    const BW = 180;
+    const count = realBars.length;
+    const slotW = count < 3 ? Math.min(54, Math.floor(140 / Math.max(1, count))) : 24;
+    const totalW = count * slotW;
+    const startX = Math.max(6, (BW - totalW) / 2);
+    const barW = Math.min(28, Math.max(14, slotW - 10));
+    const baseLine = count < 3 ? 21 : 23;
+    const maxH = count < 3 ? 16 : 19;
+    barsSvg.setAttribute('viewBox', `0 0 ${BW} 34`);
+    barsSvg.innerHTML = `<line x1="0" y1="${baseLine}" x2="${BW}" y2="${baseLine}" stroke="var(--outline-strong)" stroke-opacity="0.5"/>` +
+      realBars.map((b, i) => {
+        const x = startX + i * slotW + (slotW - barW) / 2;
+        const h = Math.abs(b.val) < 0.005 ? 3 : Math.max(4, (Math.abs(b.val) / maxBar) * maxH);
+        const y = b.val >= 0 ? baseLine - h : baseLine;
+        const fill = Math.abs(b.val) < 0.005 ? 'var(--outline-strong)' : (b.val > 0 ? 'var(--ch-pos)' : 'var(--ch-neg)');
+        const lbl = count < 3 ? `<text x="${(x + barW / 2).toFixed(1)}" y="33" text-anchor="middle" fill="var(--ink-3)" font-size="9">${escHtml(b.label)}</text>` : '';
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${fill}" opacity="${i === count - 1 ? '1' : '0.82'}"/>${lbl}`;
+      }).join('');
   }
 
-  const p = buildEquitySeries(12);
-  const W = 262, H = 104, pad = 8;
-  const minP = Math.min(...p), maxP = Math.max(...p);
-  const flat = Math.abs(maxP - minP) < 1e-6;
-  const sx = i => pad + (i / (p.length - 1)) * (W - pad * 2);
-  const sy = v => flat ? (H * 0.56) : (pad + (1 - (v - minP) / (maxP - minP)) * (H - pad * 2));
-  const pfPts = p.map((v, i) => [sx(i), sy(v)]);
-  const pp = smoothPath(pfPts);
+  // Real Equity Curve mini chart with measured 1:1 viewBox, min/max & start/end labels
   const miniSvg = document.getElementById('pf-mini-svg');
   if (miniSvg) {
+    const eqSeries = buildEquityPoints(8);
+    const p = eqSeries.vals;
+    const labels = eqSeries.labels;
+    const { w: W, h: H } = measureChartBox(miniSvg, 262, 108);
+    miniSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const pL = eqSeries.isReal ? 40 : 6, pR = 6, pT = 10, pB = 18;
+    const minP = Math.min(...p), maxP = Math.max(...p);
+    const flat = Math.abs(maxP - minP) < 1e-6;
+    const sx = i => pL + (i / Math.max(1, p.length - 1)) * (W - pL - pR);
+    const sy = v => flat ? (pT + (H - pT - pB) * 0.5) : (pT + (1 - (v - minP) / (maxP - minP)) * (H - pT - pB));
+    const pfPts = p.map((v, i) => [sx(i), sy(v)]);
+    const pp = smoothPath(pfPts);
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     const col = tp < -0.005 ? 'var(--ch-neg)' : 'var(--ch-pos)';
-    const sw = (2.2 * (document.documentElement.getAttribute('data-theme') === 'light' ? 1.25 : 1)).toFixed(2);
+    const sw = (2.1 * (isLight ? 1.25 : 1)).toFixed(2);
+    const fmtCompact = v => v >= 1000 ? ('$' + (v / 1000).toFixed(1) + 'k') : fmtMoney(v);
+    const startLbl = eqSeries.isReal ? labels[0] : 'Collecting';
+    const endLbl = eqSeries.isReal ? labels[labels.length - 1] : 'first snapshots';
+    const hiTxt = eqSeries.isReal ? fmtCompact(maxP) : '';
+    const loTxt = eqSeries.isReal && !flat ? fmtCompact(minP) : '';
     miniSvg.innerHTML = `
-      <defs><linearGradient id="pfMG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="${eq > 0 ? '0.24' : '0.06'}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-      <line x1="${pad}" y1="34" x2="${W - pad}" y2="34" stroke="var(--grid-line)"/>
-      <line x1="${pad}" y1="70" x2="${W - pad}" y2="70" stroke="var(--grid-line)"/>
-      <path d="${pp} L ${sx(p.length - 1).toFixed(1)} ${H - pad} L ${pad} ${H - pad} Z" fill="url(#pfMG)"/>
-      <path d="${pp}" fill="none" stroke="${eq > 0 ? col : 'var(--outline-strong)'}" stroke-width="${sw}" stroke-linecap="round"/>
-      <circle cx="${sx(p.length - 1).toFixed(1)}" cy="${sy(p[p.length - 1]).toFixed(1)}" r="3.6" fill="${eq > 0 ? col : 'var(--ink-3)'}"/>`;
-    attachChartHover('wrap-pf-mini', 'pf-mini-svg', 'tip-pf-mini', pfPts, p.map((_, i) => `Pt ${i + 1}`), i => fmtMoney(p[i]), col);
+      <defs><linearGradient id="pfMG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="${eqSeries.isReal ? '0.20' : '0.05'}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      <line x1="${pL}" y1="${pT}" x2="${W - pR}" y2="${pT}" stroke="var(--grid-line)"/>
+      <line x1="${pL}" y1="${(H - pB).toFixed(1)}" x2="${W - pR}" y2="${(H - pB).toFixed(1)}" stroke="var(--grid-line)"/>
+      ${hiTxt ? `<text x="${pL - 5}" y="${pT + 4}" text-anchor="end" fill="var(--ink-3)" font-size="9">${escHtml(hiTxt)}</text>` : ''}
+      ${loTxt ? `<text x="${pL - 5}" y="${(H - pB + 2).toFixed(1)}" text-anchor="end" fill="var(--ink-3)" font-size="9">${escHtml(loTxt)}</text>` : ''}
+      <path d="${pp} L ${sx(p.length - 1).toFixed(1)} ${H - pB} L ${pL} ${H - pB} Z" fill="url(#pfMG)"/>
+      <path d="${pp}" fill="none" stroke="${eqSeries.isReal ? col : 'var(--outline-strong)'}" stroke-width="${sw}" stroke-linecap="round"/>
+      <circle cx="${sx(p.length - 1).toFixed(1)}" cy="${sy(p[p.length - 1]).toFixed(1)}" r="3.4" fill="${eqSeries.isReal ? col : 'var(--ink-3)'}"/>
+      <text x="${pL}" y="${H - 4}" fill="var(--ink-3)" font-size="9.2">${escHtml(startLbl)}</text>
+      <text x="${W - pR}" y="${H - 4}" text-anchor="end" fill="var(--ink-3)" font-size="9.2">${escHtml(endLbl)}</text>`;
+    attachChartHover('wrap-pf-mini', 'pf-mini-svg', 'tip-pf-mini', pfPts, labels, i => fmtMoney(p[i]), col);
   }
 
   if (state.expandedList.includes('portfolio')) renderPfFull(state.pfTf);
@@ -5307,7 +5622,9 @@ function renderPfFull(tf) {
   }
 
   const countMap = { '1D': 10, '1W': 10, '1M': 14, '3M': 15, 'ALL': 16 };
-  const p = buildEquitySeries(countMap[tf] || 14);
+  const eqSeries = buildEquityPoints(countMap[tf] || 14, tf);
+  const p = eqSeries.vals;
+  const pLabels = eqSeries.labels;
   const btcSeries = (btc && Array.isArray(btc.series) && btc.series.length >= 2) ? btc.series : null;
   const baseVal = p[0] > 0 ? p[0] : (eq > 0 ? eq : 0);
   const b = p.map((_, i) => {
@@ -5316,7 +5633,10 @@ function renderPfFull(tf) {
     return baseVal * (btcSeries[idx] / Math.max(0.0001, btcSeries[0]));
   });
 
-  const W = 800, H = 220, pL = 10, pR = 68, pT = 16, pB = 24;
+  const fullSvg = document.getElementById('pf-full-svg');
+  const { w: W, h: H } = measureChartBox(fullSvg, 800, 220);
+  if (fullSvg) fullSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const pL = 10, pR = 68, pT = 16, pB = 26;
   const allVals = [...p, ...b];
   let minV = Math.min(...allVals), maxV = Math.max(...allVals);
   const flat = Math.abs(maxV - minV) < 1e-6;
@@ -5328,7 +5648,7 @@ function renderPfFull(tf) {
     minV = Math.max(0, minV - padSpan);
     maxV = maxV + padSpan;
   }
-  const sx = i => pL + (i / (p.length - 1)) * (W - pL - pR);
+  const sx = i => pL + (i / Math.max(1, p.length - 1)) * (W - pL - pR);
   const sy = v => flat && eq <= 0 ? (H - pB - 20) : (pT + (1 - (v - minV) / Math.max(1e-6, maxV - minV)) * (H - pT - pB));
   const pfFullPts = p.map((v, i) => [sx(i), sy(v)]);
   const pp = smoothPath(pfFullPts), bp = smoothPath(b.map((v, i) => [sx(i), sy(v)]));
@@ -5338,15 +5658,20 @@ function renderPfFull(tf) {
     const val = eq <= 0 && flat ? 0 : (minV + ((maxV - minV) * (3 - i)) / 3);
     const y = pT + (i / 3) * (H - pT - pB);
     const lbl = val >= 1000 ? ('$' + (val / 1000).toFixed(2) + 'k') : fmtMoney(val);
-    grid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="var(--grid-line)"/><text x="${W - pR + 6}" y="${(y + 4).toFixed(1)}" fill="var(--ink-3)" font-size="10.5">${lbl}</text>`;
+    grid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="var(--grid-line)"/><text x="${W - pR + 6}" y="${(y + 4).toFixed(1)}" fill="var(--ink-3)" font-size="10.2">${lbl}</text>`;
+  }
+  if (pLabels.length >= 2) {
+    const startLbl = eqSeries.isReal ? pLabels[0] : 'Collecting first snapshots';
+    const endLbl = eqSeries.isReal ? pLabels[pLabels.length - 1] : '';
+    grid += `<text x="${pL}" y="${H - 6}" fill="var(--ink-3)" font-size="10">${escHtml(startLbl)}</text>`;
+    if (endLbl) grid += `<text x="${W - pR}" y="${H - 6}" text-anchor="end" fill="var(--ink-3)" font-size="10">${escHtml(endLbl)}</text>`;
   }
 
   const col = tp < -0.005 ? 'var(--ch-neg)' : 'var(--ch-pos)';
-  const sw = (2.5 * (document.documentElement.getAttribute('data-theme') === 'light' ? 1.25 : 1)).toFixed(2);
-  const fullSvg = document.getElementById('pf-full-svg');
+  const sw = (2.4 * (document.documentElement.getAttribute('data-theme') === 'light' ? 1.25 : 1)).toFixed(2);
   if (fullSvg) {
-    fullSvg.innerHTML = `<defs><linearGradient id="pfFG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="${eq > 0 ? '0.24' : '0.06'}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${pp} L ${sx(p.length - 1).toFixed(1)} ${H - pB} L ${pL} ${H - pB} Z" fill="url(#pfFG)"/><path d="${bp}" fill="none" stroke="var(--bench)" stroke-width="1.7" stroke-dasharray="5 5"/><path d="${pp}" fill="none" stroke="${eq > 0 ? col : 'var(--outline-strong)'}" stroke-width="${sw}" stroke-linecap="round"/><circle cx="${sx(p.length - 1).toFixed(1)}" cy="${sy(p[p.length - 1]).toFixed(1)}" r="4.5" fill="${eq > 0 ? col : 'var(--ink-3)'}"/>`;
-    attachChartHover('wrap-pf-full', 'pf-full-svg', 'tip-pf-full', pfFullPts, p.map((_, i) => `${tf} #${i + 1}`), i => fmtMoney(p[i]), col);
+    fullSvg.innerHTML = `<defs><linearGradient id="pfFG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="${eqSeries.isReal ? '0.22' : '0.05'}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${pp} L ${sx(p.length - 1).toFixed(1)} ${H - pB} L ${pL} ${H - pB} Z" fill="url(#pfFG)"/><path d="${bp}" fill="none" stroke="var(--bench)" stroke-opacity="0.4" stroke-width="1.6" stroke-dasharray="5 5"/><path d="${pp}" fill="none" stroke="${eqSeries.isReal ? col : 'var(--outline-strong)'}" stroke-width="${sw}" stroke-linecap="round"/><circle cx="${sx(p.length - 1).toFixed(1)}" cy="${sy(p[p.length - 1]).toFixed(1)}" r="4.2" fill="${eqSeries.isReal ? col : 'var(--ink-3)'}"/>`;
+    attachChartHover('wrap-pf-full', 'pf-full-svg', 'tip-pf-full', pfFullPts, pLabels, i => fmtMoney(p[i]), col);
   }
 
   const mEntries = Object.entries(MONTHS).sort((a, b) => a[0].localeCompare(b[0])).slice(-5);
@@ -5453,20 +5778,27 @@ function renderActivityCard() {
 
   if (hl) {
     let rawHeadline = la.doingHeadline || state.activityHeadline || '';
-    if (!rawHeadline || (/^Watching\s+Bitcoin\b/i.test(rawHeadline.trim()) && !focusSym)) {
+    // Keep headline timeless: strip any frozen countdown string ("in 10m 00s" / "in 02:34")
+    rawHeadline = rawHeadline.replace(/\s*\bin\s+\d+m(?:\s+\d+s)?\b/gi, '').replace(/\s*\bin\s+\d{1,2}:[0-5]\d\b/gi, '').trim();
+    if (!rawHeadline || (/^Watching\s+Bitcoin\b/i.test(rawHeadline) && !focusSym)) {
       rawHeadline = state.apiKeyConnected || state.seedDummyQa
-        ? `10m decision ${effDc.portfolioDecision} across all 9 Halal Spot pairs (${effDc.holdCount} HOLD, ${effDc.buyCount} BUY, ${effDc.sellCount} SELL).`
-        : 'Analyzing all 9 approved Halal Spot pairs on a 10-minute situational cycle. Connect your Binance API key in Account to sync balances.';
+        ? `10m decision ${effDc.portfolioDecision} across 9 Halal Spot pairs (${effDc.holdCount} HOLD, ${effDc.buyCount} BUY, ${effDc.sellCount} SELL)`
+        : 'Observing all 9 approved Halal Spot pairs on a 10-minute cycle';
     }
     hl.textContent = sanitizeCopy(rawHeadline);
   }
   if (dt) {
-    const detailTxt = la.doingDetail || (
-      state.paused
-        ? `Orders paused while Aras runs 30d/90d history and 9-coin breadth checks every 10 minutes.`
-        : `10-minute situational cycle active with 20s protective floor checks, ${state.calibration.reservePct || 20}% cash reserve, and ${state.calibration.perCoinCapPct || 12}% coin cap.`
-    );
-    dt.textContent = sanitizeCopy(detailTxt);
+    // Only show concise operational detail when distinct from the 10m verdict summary below
+    const rawDetail = sanitizeCopy(la.doingDetail || '').trim();
+    const curSumNorm = String(effDc.currentSituationSummary || '').trim().toLowerCase();
+    const isDup = rawDetail && curSumNorm && (rawDetail.toLowerCase() === curSumNorm || curSumNorm.includes(rawDetail.toLowerCase().slice(0, 36)));
+    if (rawDetail && !isDup) {
+      dt.textContent = rawDetail.replace(/\s*\bin\s+\d+m(?:\s+\d+s)?\b/gi, '').trim();
+      dt.hidden = false;
+    } else {
+      dt.textContent = `20s protective floors active \u00b7 ${state.calibration.reservePct || 20}% cash reserve \u00b7 ${state.calibration.perCoinCapPct || 12}% coin cap`;
+      dt.hidden = false;
+    }
   }
 
   // (a) Watching Specifically: All 9 approved Halal coins with authentic PNG, readiness %, and HOLD/BUY/SELL verdict chip
@@ -6000,6 +6332,65 @@ function renderCoinsTable() {
   }
 }
 
+function renderLearningCalibrationSvg(svgId, wrapId, tipId, gradId, fallbackW, targetH) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const lh = state.learningHistory && typeof state.learningHistory === 'object' ? state.learningHistory : null;
+  const rolling = (lh && Array.isArray(lh.rolling))
+    ? lh.rolling.filter(r => r && Number.isFinite(Number(r.alignmentScore ?? r.alignment_score)))
+    : [];
+  const hasReal = rolling.length >= 2;
+  const { w: W, h: H } = measureChartBox(svg, fallbackW, targetH);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const pL = 8, pR = 46, pT = 14, pB = 18;
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const baseline = 0.25;
+
+  if (!hasReal) {
+    const yMid = Math.round(pT + (H - pT - pB) * 0.52);
+    svg.innerHTML = `
+      <line x1="${pL}" y1="${yMid}" x2="${W - pR}" y2="${yMid}" stroke="var(--bench)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+      <text x="${W - pR + 6}" y="${yMid + 3}" fill="var(--ink-3)" font-size="9.2">0.25</text>
+      <text x="${pL}" y="${H - 4}" fill="var(--ink-3)" font-size="9.2">Awaiting matured outcomes</text>`;
+    return;
+  }
+
+  const vals = rolling.map(r => Number(r.alignmentScore ?? r.alignment_score));
+  const labels = rolling.map((r, i) => {
+    const ts = Number(r.tsMs ?? r.ts_ms ?? 0);
+    return ts > 0 ? fmtShortDate(ts) : `Run #${r.idx || i + 1}`;
+  });
+  let minV = Math.min(baseline, ...vals);
+  let maxV = Math.max(baseline, ...vals);
+  const span = Math.max(0.06, maxV - minV);
+  minV = Math.max(0, minV - span * 0.14);
+  maxV = Math.min(1, maxV + span * 0.14);
+  const sx = i => pL + (i / Math.max(1, vals.length - 1)) * (W - pL - pR);
+  const sy = v => pT + (1 - (v - minV) / Math.max(1e-6, maxV - minV)) * (H - pT - pB);
+  const pts = vals.map((v, i) => [sx(i), sy(v)]);
+  const pa = smoothPath(pts);
+  const yBase = sy(baseline);
+  const lastVal = vals[vals.length - 1];
+  const beating = lastVal <= baseline;
+  const col = beating ? 'var(--ch-pos)' : 'var(--ch-info)';
+  const sw = (2.1 * (isLight ? 1.25 : 1)).toFixed(2);
+
+  svg.innerHTML = `
+    <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.20"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pL}" y1="${pT}" x2="${W - pR}" y2="${pT}" stroke="var(--grid-line)"/>
+    <line x1="${pL}" y1="${(H - pB).toFixed(1)}" x2="${W - pR}" y2="${(H - pB).toFixed(1)}" stroke="var(--grid-line)"/>
+    <line x1="${pL}" y1="${yBase.toFixed(1)}" x2="${W - pR}" y2="${yBase.toFixed(1)}" stroke="var(--bench)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+    <text x="${W - pR + 5}" y="${pT + 3}" fill="var(--ink-3)" font-size="9">${maxV.toFixed(2)}</text>
+    <text x="${W - pR + 5}" y="${yBase.toFixed(1)}" dy="3" fill="var(--ink-3)" font-size="9">0.25</text>
+    <text x="${W - pR + 5}" y="${(H - pB).toFixed(1)}" dy="3" fill="var(--ink-3)" font-size="9">${minV.toFixed(2)}</text>
+    <path d="${pa} L ${sx(vals.length - 1).toFixed(1)} ${(H - pB).toFixed(1)} L ${pL} ${(H - pB).toFixed(1)} Z" fill="url(#${gradId})"/>
+    <path d="${pa}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>
+    <circle cx="${sx(vals.length - 1).toFixed(1)}" cy="${sy(lastVal).toFixed(1)}" r="3.4" fill="${col}"/>
+    <text x="${pL}" y="${H - 4}" fill="var(--ink-3)" font-size="9">Random baseline 0.25</text>
+    <text x="${W - pR}" y="${H - 4}" text-anchor="end" fill="var(--ink-3)" font-size="9">${escHtml(labels[labels.length - 1])}</text>`;
+  attachChartHover(wrapId, svgId, tipId, pts, labels, i => `Score ${vals[i].toFixed(3)}`, col);
+}
+
 function renderLearnCharts() {
   const bars = Number(state.calibration.barsProcessed || 0);
   const ready = state.calibration.status === 'ready';
@@ -6007,6 +6398,8 @@ function renderLearnCharts() {
   const calPct = ready ? 100 : (isCalActive ? Math.max(18, Number((state.calibrationStatus && state.calibrationStatus.progress_pct) || 45)) : Math.min(95, Math.round((bars / 180) * 100)));
   const resPct = Number(state.calibration.reservePct || 20);
   const capPct = Number(state.calibration.perCoinCapPct || 12);
+  const lh = state.learningHistory && typeof state.learningHistory === 'object' ? state.learningHistory : null;
+  const rollingLen = (lh && Array.isArray(lh.rolling)) ? lh.rolling.length : 0;
 
   setCardDensity('learning', ready || bars > 0 ? 3 : 1);
 
@@ -6016,9 +6409,17 @@ function renderLearnCharts() {
     topPill.className = 'pill num ' + (ready && !isCalActive ? 'pos' : ((isCalActive || state.calibration.status === 'calibrating') ? 'warn' : ''));
   }
   const stLbl = document.getElementById('learn-status-lbl');
-  if (stLbl) stLbl.textContent = isCalActive ? 'Refreshing priors & feeds' : (ready ? 'Calibrated on live candles' : 'Awaiting initial calibration');
+  if (stLbl) {
+    stLbl.textContent = rollingLen >= 2
+      ? 'Calibration score (lower is better)'
+      : (isCalActive ? 'Refreshing priors & feeds' : (ready ? 'Calibrated on live candles' : 'Awaiting initial calibration'));
+  }
   const bLbl = document.getElementById('learn-bars-lbl');
-  if (bLbl) bLbl.textContent = bars + ' bars';
+  if (bLbl) {
+    bLbl.textContent = rollingLen >= 2
+      ? `${Number(lh.count || rollingLen)} outcomes`
+      : (bars + ' bars');
+  }
 
   const setBar = (valId, fillId, pct) => {
     const v = document.getElementById(valId);
@@ -6038,21 +6439,7 @@ function renderLearnCharts() {
   }
   renderLiveCountdownOnly();
 
-  const series = (ready || bars > 0)
-    ? Array.from({ length: 9 }, (_, i) => Math.round(bars * ((i + 1) / 9)))
-    : Array.from({ length: 9 }, () => 0);
-  const W = 320, H = 76, p = 8;
-  const maxS = Math.max(1, ...series);
-  const sx = i => p + (i / (series.length - 1)) * (W - p * 2);
-  const sy = v => (ready || bars > 0) ? (p + (1 - v / maxS) * (H - p * 2)) : (H - p - 12);
-  const pts = series.map((v, i) => [sx(i), sy(v)]);
-  const pa = smoothPath(pts);
-  const svg = document.getElementById('learn-mini-svg');
-  if (svg) {
-    const activeLine = ready || bars > 0;
-    svg.innerHTML = `<defs><linearGradient id="lgM" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--ch-pos)" stop-opacity="${activeLine ? '0.24' : '0.06'}"/><stop offset="100%" stop-color="var(--ch-pos)" stop-opacity="0"/></linearGradient></defs><line x1="${p}" y1="28" x2="${W - p}" y2="28" stroke="var(--grid-line)"/><line x1="${p}" y1="56" x2="${W - p}" y2="56" stroke="var(--grid-line)"/><path d="${pa} L ${sx(series.length - 1).toFixed(1)} ${H - p} L ${p} ${H - p} Z" fill="url(#lgM)"/><path d="${pa}" fill="none" stroke="${activeLine ? 'var(--ch-pos)' : 'var(--outline-strong)'}" stroke-width="2.2" stroke-linecap="round"/><circle cx="${sx(series.length - 1).toFixed(1)}" cy="${sy(series[series.length - 1]).toFixed(1)}" r="3.4" fill="${activeLine ? 'var(--ch-pos)' : 'var(--ink-3)'}"/>`;
-    attachChartHover('wrap-learn-mini', 'learn-mini-svg', 'tip-learn-mini', pts, series.map((_, i) => `Step ${i + 1}`), i => series[i] + ' bars', 'var(--ch-pos)');
-  }
+  renderLearningCalibrationSvg('learn-mini-svg', 'wrap-learn-mini', 'tip-learn-mini', 'lgM', 320, 88);
 
   if (state.expandedList.includes('learning')) renderLearnFull();
 }
@@ -6108,21 +6495,7 @@ function renderLearnFull() {
     telStamp.textContent = ts ? fmtLocalStamp(ts) : (ready ? 'Verified live' : 'Standby');
   }
 
-  const series = (ready || bars > 0)
-    ? Array.from({ length: 9 }, (_, i) => Math.round(bars * ((i + 1) / 9)))
-    : Array.from({ length: 9 }, () => 0);
-  const W = 430, H = 160, p = 14;
-  const maxS = Math.max(1, ...series);
-  const sx = i => p + (i / (series.length - 1)) * (W - p * 2 - 40);
-  const sy = v => (ready || bars > 0) ? (p + (1 - v / maxS) * (H - p * 2)) : (H - p - 18);
-  const pts = series.map((v, i) => [sx(i), sy(v)]);
-  const pa = smoothPath(pts);
-  const svg = document.getElementById('learn-full-svg');
-  if (svg) {
-    const activeLine = ready || bars > 0;
-    svg.innerHTML = `<defs><linearGradient id="lgF" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--ch-pos)" stop-opacity="${activeLine ? '0.24' : '0.06'}"/><stop offset="100%" stop-color="var(--ch-pos)" stop-opacity="0"/></linearGradient></defs><line x1="${p}" y1="40" x2="${W - 48}" y2="40" stroke="var(--grid-line)"/><text x="${W - 42}" y="44" fill="var(--ink-3)" font-size="10">${bars}</text><line x1="${p}" y1="126" x2="${W - 48}" y2="126" stroke="var(--grid-line)"/><text x="${W - 42}" y="130" fill="var(--ink-3)" font-size="10">0</text><path d="${pa} L ${sx(series.length - 1).toFixed(1)} ${H - p} L ${p} ${H - p} Z" fill="url(#lgF)"/><path d="${pa}" fill="none" stroke="${activeLine ? 'var(--ch-pos)' : 'var(--outline-strong)'}" stroke-width="2.4" stroke-linecap="round"/><circle cx="${sx(series.length - 1).toFixed(1)}" cy="${sy(series[series.length - 1]).toFixed(1)}" r="4" fill="${activeLine ? 'var(--ch-pos)' : 'var(--ink-3)'}"/>`;
-    attachChartHover('wrap-learn-full', 'learn-full-svg', 'tip-learn-full', pts, series.map((_, i) => `Step ${i + 1}`), i => series[i] + ' bars', 'var(--ch-pos)');
-  }
+  renderLearningCalibrationSvg('learn-full-svg', 'wrap-learn-full', 'tip-learn-full', 'lgF', 430, 160);
 }
 
 function collectTradeRecords() {
@@ -6155,19 +6528,63 @@ function collectMonthlyFillSummaries() {
     });
 }
 
+function dedupeFillsList(fills) {
+  if (!Array.isArray(fills) || !fills.length) return [];
+  const seenIds = new Set();
+  const seenKeys = new Set();
+  const out = [];
+  for (const f of fills) {
+    if (!f || typeof f !== 'object') continue;
+    const fid = f.fillId ?? f.fill_id;
+    const sym = String(f.sym || f.symbol || '').toUpperCase().replace(/USDT$/, '');
+    const side = String(f.side || '').toUpperCase();
+    const qty = Number(f.qty || 0);
+    const tsMs = Number(f.tsMs ?? f.ts_ms ?? 0);
+    const fuzzyKey = `${sym}|${side}|${qty.toFixed(6)}|${Math.floor(tsMs / 5000)}`;
+    if ((fid && seenIds.has(fid)) || seenKeys.has(fuzzyKey)) continue;
+    if (fid) seenIds.add(fid);
+    seenKeys.add(fuzzyKey);
+    out.push({
+      id: fid || `fill_${sym}_${tsMs}`,
+      tsMs,
+      sym,
+      side,
+      qty,
+      price: Number(f.price || 0),
+      usd: Number(f.usd || 0),
+      feeUsd: Number(f.feeUsd ?? f.fee_usd ?? 0),
+      reason: sanitizeCopy(f.reason || ''),
+      isCurrentSession: Boolean(f.isCurrentSession ?? f.is_current_session ?? true)
+    });
+  }
+  return out;
+}
+
 function renderTradesCard() {
   const holds = Array.isArray(state.holdings) ? state.holdings.filter(h => Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) : [];
   const totalHoldVal = holds.reduce((s, h) => s + Number(h.valueUsd ?? h.value_usd ?? 0), 0);
   const cashPct = state.equityUsd > 0 ? Math.max(0, Math.min(100, ((state.equityUsd - totalHoldVal) / state.equityUsd) * 100)) : 0;
 
-  const totalTradesFromMonths = Object.values(MONTHS).reduce((s, m) => s + Number(m.trades || 0), 0);
+  const dedupedFills = dedupeFillsList(state.recentFills);
+  const v2Fills = dedupedFills.filter(f => f.isCurrentSession);
+  const archivedFills = dedupedFills.filter(f => !f.isCurrentSession);
   const liveTrades = collectTradeRecords();
-  const fillsCount = Math.max(Number(state.engine.ordersExecuted || 0), totalTradesFromMonths, liveTrades.length);
+  const monthlySummaries = collectMonthlyFillSummaries();
+
+  // Single source of truth: when real V2 recentFills exist, badge matches exact deduped V2 fill count!
+  const hasRealV2 = v2Fills.length > 0;
+  const displayRows = hasRealV2 ? v2Fills : (liveTrades.length > 0 ? liveTrades : monthlySummaries);
+  const badgeCount = hasRealV2 ? v2Fills.length : (liveTrades.length > 0 ? liveTrades.length : Object.values(MONTHS).reduce((s, m) => s + Number(m.trades || 0), 0));
 
   const topPill = document.getElementById('trades-top-pill');
   if (topPill) {
-    topPill.textContent = fillsCount + (fillsCount === 1 ? ' fill' : ' fills');
-    topPill.className = fillsCount > 0 ? 'pill pos' : 'pill';
+    if (hasRealV2) {
+      topPill.textContent = v2Fills.length + (v2Fills.length === 1 ? ' V2 fill' : ' V2 fills');
+      topPill.className = 'pill pos num';
+    } else {
+      topPill.textContent = badgeCount + (badgeCount === 1 ? ' fill' : ' fills');
+      topPill.className = badgeCount > 0 ? 'pill pos num' : 'pill';
+    }
   }
   const arcCap = document.getElementById('tr-arc-cap');
   if (arcCap) arcCap.textContent = (state.calibration.perCoinCapPct || 12) + '%';
@@ -6180,9 +6597,10 @@ function renderTradesCard() {
   const ovWrap = document.getElementById('collapse-trades');
   const ovList = document.getElementById('trades-overflow-list');
   const ovLbl = document.getElementById('lbl-trades-overflow');
+  const archWrap = document.getElementById('collapse-trades-archive');
+  const archList = document.getElementById('trades-archive-list');
+  const archLbl = document.getElementById('lbl-trades-archive');
 
-  // Reconcile single source of truth: live session fills, or historical monthly statement fills whenfillsCount > 0
-  const displayRows = liveTrades.length > 0 ? liveTrades : collectMonthlyFillSummaries();
   setCardDensity('trades', displayRows.length);
 
   const patchTradeRow = (el, t) => {
@@ -6195,6 +6613,18 @@ function renderTradesCard() {
           <span><strong>${escHtml(t.title)}</strong></span>
         </div>
         <span class="pill ${pCls} num blur-sensitive">${escHtml(t.signal)}</span>`;
+      return;
+    }
+    if (t.sym && typeof t.usd === 'number') {
+      const isBuy = String(t.side || '').toUpperCase() === 'BUY';
+      const k = isBuy ? 'trade_buy' : 'trade_sell';
+      el.className = 'grp-item grp-item-tight mini-row';
+      el.innerHTML = `
+        <div class="coin-cell-wrap">
+          ${renderActivityBadgeHtml(k, t.sym, true)}
+          <span><strong>${escHtml(isBuy ? 'Bought' : 'Sold')} ${escHtml(t.sym)}</strong> <span class="muted-caption num">${escHtml(fmtMoney(t.usd))}</span></span>
+        </div>
+        <span class="pill ${isBuy ? 'pos' : 'warn'} num">${escHtml(fmtPrice(t.price))}</span>`;
       return;
     }
     const k = normalizeActivityKind(t.activity_kind || t.activityKind || t.kind, t.title);
@@ -6215,17 +6645,31 @@ function renderTradesCard() {
     } else {
       const stale = compactEl.querySelector('[data-rkey="__empty__"]');
       if (stale) stale.remove();
-      const topTrades = displayRows.slice(0, 2);
-      const restTrades = displayRows.slice(2);
+      const topLimit = hasRealV2 ? 3 : 2;
+      const topTrades = displayRows.slice(0, topLimit);
+      const restTrades = displayRows.slice(topLimit);
       reconcileKeyedChildren(compactEl, topTrades, (t, i) => t.id || `trc_${t.tsMs || i}`, 'div', patchTradeRow);
       if (ovWrap && ovList) {
         ovWrap.hidden = restTrades.length === 0;
-        if (ovLbl) ovLbl.textContent = liveTrades.length > 0
-          ? `Earlier Spot fills (${restTrades.length})`
-          : `Earlier monthly fill summaries (${restTrades.length})`;
+        if (ovLbl) ovLbl.textContent = hasRealV2
+          ? `More V2 session fills (${restTrades.length})`
+          : (liveTrades.length > 0 ? `Earlier Spot fills (${restTrades.length})` : `Earlier monthly fill summaries (${restTrades.length})`);
         reconcileKeyedChildren(ovList, restTrades, (t, i) => t.id || `trov_${t.tsMs || i}`, 'div', patchTradeRow);
       }
     }
+  }
+
+  // Archived V1 history stays collapsed separately below when real V2 fills are shown
+  if (archWrap && archList) {
+    const archiveRows = hasRealV2
+      ? (archivedFills.length ? archivedFills : monthlySummaries)
+      : archivedFills;
+    archWrap.hidden = archiveRows.length === 0;
+    if (archLbl) {
+      const totalArch = archivedFills.length || Object.values(MONTHS).reduce((s, m) => s + Number(m.trades || 0), 0);
+      archLbl.textContent = `Archived V1 history (${totalArch})`;
+    }
+    reconcileKeyedChildren(archList, archiveRows.slice(0, 8), (t, i) => t.id || `arch_${t.tsMs || i}`, 'div', patchTradeRow);
   }
 
   if (state.expandedList.includes('trades')) renderTradesExpanded();
@@ -6234,6 +6678,22 @@ function renderTradesCard() {
 function renderTradesExpanded() {
   const tbody = document.getElementById('trades-tbody');
   if (!tbody) return;
+  const v2Fills = dedupeFillsList(state.recentFills).filter(f => f.isCurrentSession);
+  if (v2Fills.length) {
+    tbody.innerHTML = v2Fills.map(f => {
+      const isBuy = f.side === 'BUY';
+      return `
+        <tr>
+          <td class="num" data-label="Date">${escHtml(fmtLocalStamp(f.tsMs))}</td>
+          <td data-label="Coin"><strong>${escHtml(f.sym)}</strong></td>
+          <td data-label="Action">${escHtml(isBuy ? 'Buy' : 'Sell')} ${escHtml(fmtQty(f.qty, f.sym))}</td>
+          <td class="r num" data-label="Price">${escHtml(fmtPrice(f.price))}</td>
+          <td class="r num blur-sensitive" data-label="Fee">${escHtml(fmtMoney(f.feeUsd))}</td>
+          <td class="r" data-label="Outcome"><span class="pill ${isBuy ? 'pos' : 'warn'} num">${escHtml(fmtMoney(f.usd))}</span></td>
+        </tr>`;
+    }).join('');
+    return;
+  }
   const trades = collectTradeRecords();
   if (!trades.length) {
     const monthly = collectMonthlyFillSummaries();
@@ -6881,9 +7341,31 @@ function wireCardDragHandles() {
       isInteracting = true;
       let dragging = false;
       let finished = false;
-      let startX = e.clientX;
-      let startY = e.clientY;
-      let lastSwapMs = 0;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let origRect = null;
+      let grabOffsetX = 0;
+      let grabOffsetY = 0;
+      let ghostEl = null;
+      let placeholderEl = null;
+      let slotSnapshots = [];
+      let pendingTargetId = null;
+      const prevOrderSnapshot = validateCardOrder(state.cardOrder).slice();
+
+      const cleanupVisuals = () => {
+        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+        if (placeholderEl) { placeholderEl.remove(); placeholderEl = null; }
+        cardEl.classList.remove('is-dragging');
+        cardEl.style.transform = '';
+      };
+
+      const onKeyCancel = ev => {
+        if (ev.key === 'Escape' && dragging) {
+          ev.preventDefault();
+          pendingTargetId = null;
+          finishDrag(ev, true);
+        }
+      };
 
       const onMove = ev => {
         if (finished || !matchesPointer(ev)) return;
@@ -6891,63 +7373,101 @@ function wireCardDragHandles() {
         const dy = ev.clientY - startY;
         if (!dragging && Math.hypot(dx, dy) > 5) {
           dragging = true;
+          origRect = cardEl.getBoundingClientRect();
+          grabOffsetX = startX - origRect.left;
+          grabOffsetY = startY - origRect.top;
+
+          // Snapshot every visible card's slot rect ONCE: zero DOM mutation mid-drag!
+          slotSnapshots = visibleCardOrder().map(id => {
+            const el = document.getElementById('card-' + id);
+            return el ? { id, el, rect: el.getBoundingClientRect() } : null;
+          }).filter(Boolean);
+
+          // Create floating ghost clone locked to pointer
+          ghostEl = cardEl.cloneNode(true);
+          ghostEl.removeAttribute('id');
+          ghostEl.classList.add('card-drag-ghost');
+          ghostEl.classList.remove('is-dragging', 'entering');
+          ghostEl.style.width = origRect.width + 'px';
+          ghostEl.style.height = origRect.height + 'px';
+          ghostEl.style.left = '0px';
+          ghostEl.style.top = '0px';
+          ghostEl.style.transform = `translate3d(${origRect.left}px, ${origRect.top}px, 0) scale(1.018)`;
+          document.body.appendChild(ghostEl);
+
+          // Create calm dashed target-slot placeholder
+          placeholderEl = document.createElement('div');
+          placeholderEl.className = 'card-drop-placeholder';
+          placeholderEl.style.left = '0px';
+          placeholderEl.style.top = '0px';
+          placeholderEl.style.width = origRect.width + 'px';
+          placeholderEl.style.height = origRect.height + 'px';
+          placeholderEl.style.transform = `translate3d(${origRect.left}px, ${origRect.top}px, 0)`;
+          placeholderEl.style.opacity = '0';
+          document.body.appendChild(placeholderEl);
+
           cardEl.classList.add('is-dragging');
         }
-        if (!dragging) return;
+        if (!dragging || !ghostEl) return;
 
-        cardEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.012)`;
+        const gx = ev.clientX - grabOffsetX;
+        const gy = ev.clientY - grabOffsetY;
+        ghostEl.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.018)`;
 
-        if (Date.now() - lastSwapMs < 110) return;
-        const vis = visibleCardOrder();
-        for (const otherId of vis) {
-          if (otherId === cardId) continue;
-          const otherEl = document.getElementById('card-' + otherId);
-          if (!otherEl) continue;
-          const r = otherEl.getBoundingClientRect();
-          if (ev.clientX >= r.left + r.width * 0.12 && ev.clientX <= r.right - r.width * 0.12 &&
-              ev.clientY >= r.top + r.height * 0.12 && ev.clientY <= r.bottom - r.height * 0.12) {
-            const beforeRect = cardEl.getBoundingClientRect();
-            // Subtract current translate to get layout slot origin before swap
-            const prevSlotLeft = beforeRect.left - dx;
-            const prevSlotTop = beforeRect.top - dy;
-
-            const full = validateCardOrder(state.cardOrder);
-            const fromIdx = full.indexOf(cardId);
-            const toIdx = full.indexOf(otherId);
-            if (fromIdx >= 0 && toIdx >= 0) {
-              full.splice(fromIdx, 1);
-              full.splice(toIdx, 0, cardId);
-              state.cardOrder = full;
-              cardEl.style.transform = '';
-              animateGridFlip(() => applySmartGridLayout(), cardEl);
-              const newSlotRect = cardEl.getBoundingClientRect();
-              startX += (newSlotRect.left - prevSlotLeft);
-              startY += (newSlotRect.top - prevSlotTop);
-              const ndx = ev.clientX - startX;
-              const ndy = ev.clientY - startY;
-              cardEl.style.transform = `translate3d(${ndx}px, ${ndy}px, 0) scale(1.012)`;
-              lastSwapMs = Date.now();
-            }
+        // Find hovered target slot strictly from immutable snapshot rects (zero cursor fighting!)
+        let matched = null;
+        for (const snap of slotSnapshots) {
+          if (snap.id === cardId) continue;
+          const r = snap.rect;
+          if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
+            matched = snap;
             break;
           }
         }
+        if (matched && placeholderEl) {
+          pendingTargetId = matched.id;
+          placeholderEl.style.width = matched.rect.width + 'px';
+          placeholderEl.style.height = Math.min(origRect.height, matched.rect.height) + 'px';
+          placeholderEl.style.transform = `translate3d(${matched.rect.left}px, ${matched.rect.top}px, 0)`;
+          placeholderEl.style.opacity = '1';
+        } else if (placeholderEl) {
+          pendingTargetId = null;
+          placeholderEl.style.opacity = '0';
+        }
       };
 
-      const finishDrag = ev => {
+      const finishDrag = (ev, cancelled) => {
         if (finished) return;
-        if (ev && ev.type && ev.type.startsWith('pointer') && !matchesPointer(ev)) return;
+        if (!cancelled && ev && ev.type && ev.type.startsWith('pointer') && !matchesPointer(ev)) return;
         finished = true;
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', finishDrag);
         window.removeEventListener('pointercancel', finishDrag);
         window.removeEventListener('blur', finishDrag);
-        cardEl.classList.remove('is-dragging');
-        cardEl.style.transform = '';
+        window.removeEventListener('keydown', onKeyCancel);
+        cleanupVisuals();
         isInteracting = false;
-        if (dragging) {
+
+        if (dragging && !cancelled && pendingTargetId && pendingTargetId !== cardId) {
+          const full = validateCardOrder(state.cardOrder);
+          const fromIdx = full.indexOf(cardId);
+          const toIdx = full.indexOf(pendingTargetId);
+          if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+            full.splice(fromIdx, 1);
+            full.splice(toIdx, 0, cardId);
+            state.cardOrder = full;
+            animateGridFlip(() => applySmartGridLayout());
+            lastDragEndTs = Date.now();
+            saveWorkspace();
+            const movedTitle = (document.querySelector(`#card-${cardId} .card-title`)?.textContent || cardId).trim();
+            showToast(`Moved ${movedTitle}`, 'Undo', () => {
+              state.cardOrder = prevOrderSnapshot;
+              animateGridFlip(() => applySmartGridLayout());
+              saveWorkspace();
+            });
+          }
+        } else if (dragging) {
           lastDragEndTs = Date.now();
-          saveWorkspace();
-          showToast('Card order updated');
         }
       };
 
@@ -6955,6 +7475,7 @@ function wireCardDragHandles() {
       window.addEventListener('pointerup', finishDrag);
       window.addEventListener('pointercancel', finishDrag);
       window.addEventListener('blur', finishDrag);
+      window.addEventListener('keydown', onKeyCancel);
     });
   });
 }
@@ -7114,6 +7635,16 @@ function applyPrefsFromObject(src) {
   const cGrp = src.collapsed_groups !== undefined ? src.collapsed_groups : src.collapsedGroups;
   if (cGrp && typeof cGrp === 'object') {
     state.collapsedGroups = { ...state.collapsedGroups, ...cGrp };
+  }
+  // Never let server prefs overwrite explicit URL query overrides (?theme= or ?view=)
+  const urlHasTheme = Boolean(boot.q && boot.q.get('theme'));
+  const urlHasView = Boolean(boot.q && boot.q.get('view'));
+  if (!urlHasTheme && src.themeMode && ['light', 'dark', 'auto'].includes(src.themeMode)) {
+    state.themeMode = src.themeMode;
+  }
+  if (!urlHasView && src.view && ['overview', 'settings'].includes(src.view)) {
+    state.view = src.view;
+    document.documentElement.setAttribute('data-view', src.view);
   }
 }
 
@@ -7301,11 +7832,14 @@ function applyServerSnapshot(snap, fromTick, isInitialSessionLoad) {
   if (tk) {
     const btc = COINS.find(c => c.sym === 'BTC');
     if (snap.tickerLabel && (!btc || btc.price > 0)) {
-      tk.textContent = sanitizeCopy(snap.tickerLabel);
+      const cleanedTk = sanitizeCopy(snap.tickerLabel)
+        .replace(/^\s*(?:Testnet|Live|Spot)\s*[\u00b7\-:]\s*/i, '')
+        .trim();
+      tk.textContent = cleanedTk || (btc && btc.price > 0 ? 'BTC ' + fmtPrice(btc.price) : 'BTC Syncing');
     } else if (btc && btc.price > 0) {
-      tk.textContent = (state.env === 'live' ? 'Live' : 'Testnet') + ' \u00b7 BTC ' + fmtPrice(btc.price);
+      tk.textContent = 'BTC ' + fmtPrice(btc.price);
     } else {
-      tk.textContent = 'Spot \u00b7 Syncing quotes';
+      tk.textContent = 'BTC Syncing';
     }
   }
 
@@ -7439,6 +7973,14 @@ function applyServerSnapshot(snap, fromTick, isInitialSessionLoad) {
     }
   }
 
+  // Store real backend history series (equityCurve, learningHistory, recentFills)
+  if (Array.isArray(snap.equityCurve)) state.equityCurve = snap.equityCurve;
+  else if (Array.isArray(snap.equity_curve)) state.equityCurve = snap.equity_curve;
+  if (snap.learningHistory && typeof snap.learningHistory === 'object') state.learningHistory = snap.learningHistory;
+  else if (snap.learning_history && typeof snap.learning_history === 'object') state.learningHistory = snap.learning_history;
+  if (Array.isArray(snap.recentFills)) state.recentFills = snap.recentFills;
+  else if (Array.isArray(snap.recent_fills)) state.recentFills = snap.recent_fills;
+
   if (snap.update && typeof snap.update === 'object') {
     renderUpdateStatus(snap.update);
   }
@@ -7508,6 +8050,12 @@ document.addEventListener('pointerdown', e => {
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  const backupModalEl = document.getElementById('backup-passphrase-modal');
+  if (backupModalEl && !backupModalEl.hidden) {
+    e.preventDefault();
+    closeBackupPassphraseModal();
+    return;
+  }
   if (liveModal && !liveModal.hidden) {
     e.preventDefault();
     closeLiveConfirmModal();
@@ -7521,12 +8069,6 @@ document.addEventListener('keydown', e => {
   if (state.notifOpen) {
     e.preventDefault();
     closeNotifCenter();
-    return;
-  }
-  const greetEditor = document.getElementById('greeting-name-editor');
-  if (greetEditor && !greetEditor.hidden) {
-    e.preventDefault();
-    closeGreetingEditor();
     return;
   }
   if (state.view === 'settings') {
@@ -7729,26 +8271,6 @@ async function persistUserName(rawName) {
   await saveWorkspace();
 }
 
-function openGreetingEditor() {
-  const ed = document.getElementById('greeting-name-editor');
-  const btn = document.getElementById('btn-edit-greeting-name');
-  const inp = document.getElementById('inp-greeting-name');
-  if (!ed || !inp) return;
-  ed.hidden = false;
-  if (btn) btn.hidden = true;
-  inp.value = state.userName || '';
-  isInteracting = true;
-  setTimeout(() => inp.focus(), 20);
-}
-
-function closeGreetingEditor() {
-  const ed = document.getElementById('greeting-name-editor');
-  const btn = document.getElementById('btn-edit-greeting-name');
-  if (ed) ed.hidden = true;
-  if (btn) btn.hidden = false;
-  isInteracting = false;
-}
-
 // ── Wire All User Controls ──
 document.querySelectorAll('[data-toggle-card]').forEach(h => h.addEventListener('click', e => {
   if (e.target.closest('[data-close-card]') ||
@@ -7798,21 +8320,7 @@ document.querySelectorAll('#notif-filter-pills .conn-btn').forEach(b => b.addEve
   renderNotificationCenter();
 }));
 
-// Greeting & Profile Name Controls
-document.getElementById('btn-edit-greeting-name').addEventListener('click', openGreetingEditor);
-document.getElementById('btn-cancel-greeting-name').addEventListener('click', closeGreetingEditor);
-document.getElementById('btn-save-greeting-name').addEventListener('click', () => {
-  const inp = document.getElementById('inp-greeting-name');
-  persistUserName(inp ? inp.value : '');
-  closeGreetingEditor();
-});
-document.getElementById('inp-greeting-name').addEventListener('keydown', e => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    persistUserName(e.target.value);
-    closeGreetingEditor();
-  }
-});
+// Profile Name Controls (lives strictly in Settings -> Profile)
 document.getElementById('btn-save-user-name').addEventListener('click', () => {
   const inp = document.getElementById('inp-user-name');
   persistUserName(inp ? inp.value : '');
@@ -8078,33 +8586,107 @@ document.querySelectorAll('.switch').forEach(sw => sw.addEventListener('click', 
   showToast('Preference saved');
 }));
 
-// Backup Export & Restore
-document.getElementById('btn-export-backup').addEventListener('click', async () => {
+// Backup Export & Restore via Custom Themed Passphrase Modal (zero hardcoded keys, zero native dialogs)
+let backupModalMode = 'export';
+const backupModal = document.getElementById('backup-passphrase-modal');
+const backupInp = document.getElementById('inp-backup-passphrase');
+const backupErr = document.getElementById('backup-modal-error');
+const backupTitle = document.getElementById('backup-modal-title');
+const backupBody = document.getElementById('backup-modal-body');
+const backupSubmit = document.getElementById('btn-submit-backup-modal');
+
+function openBackupPassphraseModal(mode) {
+  if (!backupModal) return;
+  backupModalMode = mode === 'restore' ? 'restore' : 'export';
+  if (backupTitle) backupTitle.textContent = backupModalMode === 'restore' ? 'Unlock Backup Archive' : 'Encrypt Backup Archive';
+  if (backupBody) backupBody.textContent = backupModalMode === 'restore'
+    ? 'Enter the passphrase you used when creating this encrypted backup archive.'
+    : 'Choose a passphrase of at least 8 characters to encrypt your local backup archive. Store it safely; it is never saved on this device.';
+  if (backupSubmit) backupSubmit.textContent = backupModalMode === 'restore' ? 'Restore Backup' : 'Export Backup';
+  if (backupInp) backupInp.value = '';
+  if (backupErr) { backupErr.hidden = true; backupErr.textContent = ''; }
+  backupModal.hidden = false;
+  backupModal.setAttribute('data-open', '1');
+  isInteracting = true;
+  setTimeout(() => { if (backupInp) backupInp.focus(); }, 25);
+}
+
+function closeBackupPassphraseModal() {
+  if (!backupModal) return;
+  backupModal.hidden = true;
+  backupModal.setAttribute('data-open', '0');
+  if (backupInp) backupInp.value = '';
+  if (backupErr) { backupErr.hidden = true; backupErr.textContent = ''; }
+  isInteracting = false;
+}
+
+async function submitBackupPassphraseModal() {
+  const pass = backupInp ? String(backupInp.value || '') : '';
+  if (pass.length < 8) {
+    if (backupErr) {
+      backupErr.textContent = 'Passphrase must be at least 8 characters.';
+      backupErr.hidden = false;
+    }
+    if (backupInp) backupInp.focus();
+    return;
+  }
+  if (backupErr) backupErr.hidden = true;
+  if (backupSubmit) backupSubmit.disabled = true;
   try {
-    const res = await postJson('/api/backup/export', { passphrase: 'sbta-local-backup-key' });
-    if (res.archiveB64) {
-      window.__SBTA_LAST_BACKUP_B64__ = res.archiveB64;
-      showToast('Encrypted backup exported');
+    if (backupModalMode === 'export') {
+      const res = await postJson('/api/backup/export', { passphrase: pass });
+      if (res && res.archiveB64) {
+        window.__SBTA_LAST_BACKUP_B64__ = res.archiveB64;
+        closeBackupPassphraseModal();
+        showToast('Encrypted backup exported');
+      } else {
+        throw new Error('Export returned empty archive');
+      }
+    } else {
+      const res = await postJson('/api/backup/restore', {
+        passphrase: pass,
+        archiveB64: window.__SBTA_LAST_BACKUP_B64__
+      });
+      if (res && res.snapshot) applyServerSnapshot(res.snapshot, false);
+      closeBackupPassphraseModal();
+      showToast('Backup restored cleanly');
     }
   } catch (e) {
-    showToast(e.message || 'Backup export failed');
+    if (backupErr) {
+      backupErr.textContent = sanitizeCopy(e && e.message ? e.message : (backupModalMode === 'restore' ? 'Passphrase rejected or archive invalid.' : 'Backup export failed.'));
+      backupErr.hidden = false;
+    }
+  } finally {
+    if (backupSubmit) backupSubmit.disabled = false;
   }
+}
+
+if (backupModal) {
+  backupModal.addEventListener('click', e => {
+    if (e.target === backupModal) closeBackupPassphraseModal();
+  });
+}
+const btnCancelBackup = document.getElementById('btn-cancel-backup-modal');
+if (btnCancelBackup) btnCancelBackup.addEventListener('click', closeBackupPassphraseModal);
+if (backupSubmit) backupSubmit.addEventListener('click', submitBackupPassphraseModal);
+if (backupInp) {
+  backupInp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitBackupPassphraseModal();
+    }
+  });
+}
+
+document.getElementById('btn-export-backup').addEventListener('click', () => {
+  openBackupPassphraseModal('export');
 });
-document.getElementById('btn-restore-backup').addEventListener('click', async () => {
+document.getElementById('btn-restore-backup').addEventListener('click', () => {
   if (!window.__SBTA_LAST_BACKUP_B64__) {
     showToast('Export a backup first to restore');
     return;
   }
-  try {
-    const res = await postJson('/api/backup/restore', {
-      passphrase: 'sbta-local-backup-key',
-      archiveB64: window.__SBTA_LAST_BACKUP_B64__
-    });
-    if (res && res.snapshot) applyServerSnapshot(res.snapshot, false);
-    showToast('Backup restored cleanly');
-  } catch (e) {
-    showToast(e.message || 'Restore rejected');
-  }
+  openBackupPassphraseModal('restore');
 });
 
 // Software Updates Controls
@@ -8263,7 +8845,7 @@ async function initLive() {
     const snap = await res.json();
     if (snap.workspace && typeof snap.workspace === 'object') {
       const ws = snap.workspace;
-      if (ws.themeMode) applyTheme(ws.themeMode, false);
+      if (ws.themeMode && !q.get('theme')) applyTheme(ws.themeMode, false);
       if (typeof ws.blur === 'boolean') {
         state.blur = ws.blur;
         document.documentElement.setAttribute('data-blur', state.blur ? '1' : '0');
@@ -8328,6 +8910,22 @@ if (!IS_SHOT) {
 
 initLive();
 window.addEventListener('beforeunload', saveLocalWorkspace);
+
+// Keep chart SVG viewBox aspect ratio strictly 1:1 on container resize
+if (typeof ResizeObserver === 'function') {
+  let chartRoTimer = null;
+  const chartRo = new ResizeObserver(() => {
+    clearTimeout(chartRoTimer);
+    chartRoTimer = setTimeout(() => {
+      renderPfVisuals();
+      renderLearnCharts();
+    }, 90);
+  });
+  ['wrap-pf-mini', 'wrap-pf-full', 'wrap-learn-mini', 'wrap-learn-full'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) chartRo.observe(el);
+  });
+}
 
 </script>
 </body>
