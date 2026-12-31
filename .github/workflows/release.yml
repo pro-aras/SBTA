@@ -2,6 +2,8 @@ name: Cross-Platform Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -162,7 +164,7 @@ jobs:
 
   publish-release:
     needs: [build-linux, build-linux-arm64, build-windows, build-macos-arm64, build-macos-intel]
-    if: (!cancelled()) && startsWith(github.ref, 'refs/tags/v')
+    if: (!cancelled()) && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -176,5 +178,6 @@ jobs:
           cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v4.0.0' }}
           files: dist/*
           generate_release_notes: true
