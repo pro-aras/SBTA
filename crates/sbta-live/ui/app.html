@@ -608,35 +608,58 @@ html[data-maximized="1"] .win-resize { display: none; }
   animation: pulseRing 2.4s ease-out infinite;
 }
 
-/* Native Desktop Window Action Controls (Minimize, Maximize/Restore, Close) */
+/* Native Desktop Window Action Controls — Material 3 Expressive Connected Group */
+.win-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  justify-self: end;
+}
 .win-btn {
   position: relative;
   overflow: hidden;
-  width: 34px;
-  height: 28px;
-  border-radius: 8px;
+  width: 36px;
+  height: 29px;
+  border-radius: 5px;
+  background: var(--m3-surf-high);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--ink-2);
   transition:
-    color 120ms var(--e-std),
-    background 120ms var(--e-std),
-    transform 140ms var(--press);
+    border-radius 240ms var(--spring-fast-spatial),
+    color 130ms var(--e-std),
+    background 130ms var(--e-std),
+    transform 150ms var(--press);
 }
+.win-btn:first-child { border-radius: 15px 5px 5px 15px; }
+.win-btn:last-child  { border-radius: 5px 15px 15px 5px; }
 .win-btn::before {
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: currentColor;
   opacity: 0;
   pointer-events: none;
   transition: opacity 110ms var(--e-std);
 }
 .win-btn:hover { color: var(--ink-1); }
-.win-btn:hover::before { opacity: 0.09; }
-.win-btn:active::before { opacity: 0.14; }
-.win-btn:active { transform: scale(0.94); }
+.win-btn:hover::before { opacity: 0.08; }
+.win-btn:focus-visible::before { opacity: 0.10; }
+.win-btn:active::before { opacity: 0.12; }
+.win-btn:active {
+  border-radius: 11px !important;
+  transform: scale(0.93);
+}
+.win-bar-right:has(.win-btn:nth-child(1):active) .win-btn:nth-child(2),
+.win-bar-right:has(.win-btn:nth-child(3):active) .win-btn:nth-child(2) {
+  transform: scaleX(0.96);
+}
+.win-bar-right:has(.win-btn:nth-child(2):active) .win-btn:nth-child(1),
+.win-bar-right:has(.win-btn:nth-child(2):active) .win-btn:nth-child(3) {
+  transform: scaleX(0.96);
+}
 .win-btn-close:hover {
   background: #DC2626;
   color: #FFFFFF;
@@ -1073,11 +1096,23 @@ html[data-theme="dark"] .notif-badge {
   transition: outline-color 500ms var(--e-std);
 }
 
-/* ── Main Stage (Inside Internal Workspace Square) ── */
+/* ── Main Stage (Inside Internal Workspace Square — Standardized Responsive Ratios) ── */
 .stage {
   max-width: 1520px;
   margin: 0 auto;
-  padding: 10px 20px 30px;
+  padding: 10px 20px 28px;
+}
+html[data-layout-tier="ultra"] .stage {
+  max-width: 1740px;
+  padding: 12px 24px 32px;
+}
+html[data-layout-tier="medium"] .stage {
+  max-width: 100%;
+  padding: 10px 16px 26px;
+}
+html[data-layout-tier="compact"] .stage {
+  max-width: 100%;
+  padding: 8px 12px 22px;
 }
 
 .view-panel { display: none; }
@@ -1090,9 +1125,15 @@ html[data-view="settings"] .view-settings { display: block; animation: viewInRig
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 2px 18px;
+  padding: 10px 2px 16px;
   background: transparent;
   border: 0;
+}
+html[data-height-tier="short"] .ov-header {
+  padding: 6px 2px 11px;
+}
+html[data-height-tier="micro"] .ov-header {
+  padding: 4px 2px 8px;
 }
 .ov-greeting-wrap {
   min-width: 0;
@@ -1100,11 +1141,14 @@ html[data-view="settings"] .view-settings { display: block; animation: viewInRig
 }
 .greeting-headline {
   font-family: var(--font-display);
-  font-size: clamp(26px, 3vw, 34px);
+  font-size: clamp(24px, 2.7vw, 33px);
   font-weight: 760;
   letter-spacing: -0.032em;
   line-height: 1.12;
   color: var(--ink-1);
+}
+html[data-height-tier="micro"] .greeting-headline {
+  font-size: clamp(20px, 2.2vw, 24px);
 }
 .ov-now-sub {
   margin-top: 4px;
@@ -1112,6 +1156,9 @@ html[data-view="settings"] .view-settings { display: block; animation: viewInRig
   font-weight: 480;
   color: var(--ink-2);
   line-height: 1.38;
+}
+html[data-height-tier="micro"] .ov-now-sub {
+  display: none;
 }
 
 /* ── Connect API Key Onboarding Banner ── */
@@ -1149,107 +1196,155 @@ html[data-view="settings"] .view-settings { display: block; animation: viewInRig
   flex-wrap: wrap;
 }
 
-/* ── 8-Card Data-Adaptive In-Place 12-Column Grid ── */
+/* ── Standardized 6-Track Equal-Height Adaptive 7-Card M3E Bento Grid ── */
+:root {
+  --card-h: 404px;
+}
+html[data-height-tier="micro"]  { --card-h: 294px; }
+html[data-height-tier="short"]  { --card-h: 356px; }
+html[data-height-tier="normal"] { --card-h: 404px; }
+html[data-height-tier="tall"]   { --card-h: 438px; }
+html[data-layout-tier="compact"] { --card-h: 368px; }
+html[data-layout-tier="compact"][data-height-tier="short"] { --card-h: 336px; }
+html[data-layout-tier="compact"][data-height-tier="micro"] { --card-h: 286px; }
+
 .bento-grid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 13px;
-  align-items: start;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+html[data-layout-tier="compact"] .bento-grid {
+  gap: 12px;
 }
 
 .card {
   container-type: inline-size;
   background: var(--surface);
   border: 1px solid var(--outline);
-  border-radius: 24px;
-  padding: 16px 18px;
+  border-radius: 26px;
+  padding: 15px 17px;
   box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  height: auto;
+  height: var(--card-h);
   position: relative;
+  overflow: hidden;
+  grid-column: span 2;
   transition:
     border-color var(--dur-default-effects) var(--spring-default-effects),
     border-radius var(--dur-fast-spatial) var(--spring-fast-spatial),
     background var(--dur-default-effects) var(--spring-default-effects),
     box-shadow var(--dur-default-effects) var(--spring-default-effects);
 }
-#card-portfolio, #card-activity { border-radius: 32px; }
-.card[data-density="empty"] {
-  padding: 14px 16px;
+.card[data-span="6"] { grid-column: span 6; }
+.card[data-span="3"] { grid-column: span 3; }
+.card[data-span="2"] { grid-column: span 2; }
+.view-settings .card {
+  grid-column: auto;
+  height: auto;
+  overflow: visible;
+}
+#card-portfolio {
+  grid-column: 1 / -1;
+  height: auto;
+  border-radius: 28px;
+  overflow: visible;
 }
 .card[hidden], .card[data-hidden="1"] { display: none !important; }
 html[data-shot="0"] .card.entering {
   animation: cardEnter var(--dur-slow-spatial) var(--spring-slow-spatial) both;
 }
-.card[data-col-span="12"] { grid-column: span 12; }
-.card[data-col-span="7"] { grid-column: span 7; }
-.card[data-col-span="6"] { grid-column: span 6; }
-.card[data-col-span="5"] { grid-column: span 5; }
-.card[data-col-span="4"] { grid-column: span 4; }
 
-/* In-Place Expansion: card stays in its exact slot in cardOrder */
+/* ── Distinct Material 3 Expressive Progressive Card Color Palettes (Dark & Light) ── */
+html[data-theme="dark"] .card[data-tone="emerald"] {
+  background: linear-gradient(150deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.045) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(52, 211, 153, 0.24);
+}
+html[data-theme="dark"] .card[data-tone="blue"] {
+  background: linear-gradient(150deg, rgba(59, 130, 246, 0.14) 0%, rgba(59, 130, 246, 0.042) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(96, 165, 250, 0.24);
+}
+html[data-theme="dark"] .card[data-tone="teal"] {
+  background: linear-gradient(150deg, rgba(20, 184, 166, 0.135) 0%, rgba(20, 184, 166, 0.04) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(45, 212, 191, 0.23);
+}
+html[data-theme="dark"] .card[data-tone="violet"] {
+  background: linear-gradient(150deg, rgba(139, 92, 246, 0.14) 0%, rgba(139, 92, 246, 0.042) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(167, 139, 250, 0.24);
+}
+html[data-theme="dark"] .card[data-tone="amber"] {
+  background: linear-gradient(150deg, rgba(245, 158, 11, 0.135) 0%, rgba(245, 158, 11, 0.038) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(251, 191, 36, 0.23);
+}
+html[data-theme="dark"] .card[data-tone="rose"] {
+  background: linear-gradient(150deg, rgba(236, 72, 153, 0.13) 0%, rgba(236, 72, 153, 0.036) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(244, 114, 182, 0.23);
+}
+html[data-theme="dark"] .card[data-tone="gold"] {
+  background: linear-gradient(150deg, rgba(217, 167, 56, 0.145) 0%, rgba(217, 167, 56, 0.042) 38%, rgba(20, 21, 28, 0) 78%), var(--surface);
+  border-color: rgba(233, 196, 106, 0.25);
+}
+
+html[data-theme="light"] .card[data-tone="emerald"] {
+  background: linear-gradient(150deg, rgba(16, 185, 129, 0.125) 0%, rgba(16, 185, 129, 0.038) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(5, 150, 105, 0.22);
+}
+html[data-theme="light"] .card[data-tone="blue"] {
+  background: linear-gradient(150deg, rgba(59, 130, 246, 0.125) 0%, rgba(59, 130, 246, 0.036) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(37, 99, 235, 0.22);
+}
+html[data-theme="light"] .card[data-tone="teal"] {
+  background: linear-gradient(150deg, rgba(20, 184, 166, 0.12) 0%, rgba(20, 184, 166, 0.034) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(13, 148, 136, 0.22);
+}
+html[data-theme="light"] .card[data-tone="violet"] {
+  background: linear-gradient(150deg, rgba(139, 92, 246, 0.12) 0%, rgba(139, 92, 246, 0.035) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(124, 58, 237, 0.22);
+}
+html[data-theme="light"] .card[data-tone="amber"] {
+  background: linear-gradient(150deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.034) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(217, 119, 6, 0.22);
+}
+html[data-theme="light"] .card[data-tone="rose"] {
+  background: linear-gradient(150deg, rgba(236, 72, 153, 0.115) 0%, rgba(236, 72, 153, 0.032) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(219, 39, 119, 0.21);
+}
+html[data-theme="light"] .card[data-tone="gold"] {
+  background: linear-gradient(150deg, rgba(202, 138, 4, 0.125) 0%, rgba(202, 138, 4, 0.036) 42%, rgba(255, 255, 255, 0) 82%), var(--surface);
+  border-color: rgba(180, 130, 20, 0.24);
+}
+
+/* Subtle Card Tonal Dot Beside Title */
+.card-tone-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+.card[data-tone="emerald"] .card-tone-dot { background: #10B981; }
+.card[data-tone="blue"]    .card-tone-dot { background: #3B82F6; }
+.card[data-tone="teal"]    .card-tone-dot { background: #14B8A6; }
+.card[data-tone="violet"]  .card-tone-dot { background: #8B5CF6; }
+.card[data-tone="amber"]   .card-tone-dot { background: #F59E0B; }
+.card[data-tone="rose"]    .card-tone-dot { background: #EC4899; }
+.card[data-tone="gold"]    .card-tone-dot { background: #D9A738; }
+
+/* Full-Width In-Place Expansion */
 .card[data-expanded="1"] {
-  border-radius: 32px;
+  grid-column: 1 / -1 !important;
+  height: auto !important;
+  overflow: visible;
+  border-radius: 30px;
   border-color: var(--outline-strong);
-}
-.card[data-expanded="1"] .card-head {
-  background: var(--surface-high);
-  border-radius: 16px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-}
-.card.is-dragging {
-  z-index: 45;
-  opacity: 0.28;
-  border-color: var(--outline);
-  box-shadow: none;
-}
-.card-drag-ghost {
-  position: fixed;
-  z-index: 95;
-  pointer-events: none;
-  margin: 0 !important;
-  box-shadow: var(--elevated-shadow);
-  border-color: var(--info-border);
-  transform-origin: center center;
-  opacity: 0.96;
-  will-change: transform;
-}
-.card-drop-placeholder {
-  position: fixed;
-  z-index: 40;
-  pointer-events: none;
-  border-radius: 26px;
-  border: 2px dashed var(--info-border);
-  background: var(--info-tonal);
-  transition: transform 200ms var(--e-std), opacity 160ms var(--e-std);
-}
-.card.drop-target-hint {
-  outline: 2px dashed var(--info-border);
-  outline-offset: 2px;
-}
-/* In-place sibling pair pinning when Portfolio is expanded at slot 1 without stretching slot 0 */
-@media (min-width: 1141px) {
-  .card[data-pair-row="1"][data-pair-slot="left"] {
-    grid-row: 1;
-    grid-column: 1 / span 6;
-  }
-  .card[data-pair-row="1"][data-pair-slot="right"] {
-    grid-row: 1;
-    grid-column: 7 / span 6;
-  }
-  .card[data-pair-row="2"][data-col-span="12"] {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
 }
 
 .card .expand-drawer {
   display: none;
-  margin-top: 10px;
+  margin-top: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--outline);
   min-width: 0;
@@ -1259,24 +1354,24 @@ html[data-shot="0"] .card.entering {
   animation: drawerReveal var(--dur-default-spatial) var(--spring-default-effects);
 }
 .card .compact-body {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
 }
 .card[data-expanded="1"] .compact-body { display: none; }
-.card .collapse-btn { display: none; }
-.card[data-expanded="1"] .collapse-btn { display: inline-flex; }
-.card[data-expanded="1"] .expand-hint { display: none; }
 
 .card-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
   cursor: pointer;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-width: 0;
 }
 .card-head-static {
@@ -1287,7 +1382,8 @@ html[data-shot="0"] .card.entering {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 .card-head-actions {
   display: inline-flex;
@@ -1297,9 +1393,9 @@ html[data-shot="0"] .card.entering {
   flex-shrink: 0;
 }
 .card-head-actions > .btn,
-.card-head-actions > .expand-hint,
+.card-head-actions > .card-expand-btn,
 .card-head-actions > .dd-wrap > .btn {
-  min-height: 34px;
+  min-height: 32px;
   border-radius: 6px;
 }
 .card-head-actions > :first-child,
@@ -1307,76 +1403,311 @@ html[data-shot="0"] .card.entering {
   border-top-left-radius: 999px;
   border-bottom-left-radius: 999px;
 }
-.card:not([data-expanded="1"]) .card-head-actions > .expand-hint {
+.card-head-actions > :last-child,
+.card-head-actions > .dd-wrap:last-child > .btn {
   border-top-right-radius: 999px;
   border-bottom-right-radius: 999px;
 }
-.card:not([data-expanded="1"]) .card-head-actions > .expand-hint:first-child {
+.card-head-actions > :only-child {
   border-radius: 999px;
 }
-.card[data-expanded="1"] .card-head-actions > .collapse-btn {
-  border-top-right-radius: 999px;
-  border-bottom-right-radius: 999px;
+
+/* M3E 2-Diagonal-Arrow Icon-Only Expand/Collapse Button */
+.card-expand-btn {
+  position: relative;
+  overflow: hidden;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m3-surf-high);
+  color: var(--ink-2);
+  border-radius: 999px;
+  flex-shrink: 0;
+  transition:
+    border-radius 240ms var(--spring-fast-spatial),
+    transform 160ms var(--press),
+    background 160ms var(--e-std),
+    color 160ms var(--e-std);
 }
-.card[data-expanded="1"] .card-head-actions > .collapse-btn:first-child,
-.card[data-expanded="1"] .card-head-actions > .expand-hint + .collapse-btn {
+.card-expand-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.card-expand-btn:hover { color: var(--ink-1); }
+.card-expand-btn:hover::before { opacity: 0.08; }
+.card-expand-btn:focus-visible::before { opacity: 0.10; }
+.card-expand-btn:active::before { opacity: 0.12; }
+.card-expand-btn:active {
+  border-radius: 10px !important;
+  transform: scale(0.93);
+}
+.card-expand-btn .ico-collapse { display: none; }
+.card[data-expanded="1"] .card-expand-btn {
+  background: var(--m3-sec-cont);
+  color: var(--m3-on-sec-cont);
+  border-radius: 999px !important;
+}
+.card[data-expanded="1"] .card-expand-btn .ico-expand { display: none; }
+.card[data-expanded="1"] .card-expand-btn .ico-collapse { display: block; }
+
+/* Sleek Fixed-Height Internal Scrollable M3E Table Box (Replaces all overflow drop-down accordions!) */
+.card-scroll-box {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 16px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline);
+  scrollbar-width: thin;
+  scrollbar-color: var(--outline-strong) transparent;
+}
+.card-scroll-box::-webkit-scrollbar { width: 5px; }
+.card-scroll-box::-webkit-scrollbar-track { background: transparent; }
+.card-scroll-box::-webkit-scrollbar-thumb {
+  background: var(--outline-strong);
   border-radius: 999px;
 }
-.card[data-expanded="1"] .card-head-actions > .btn:not(.collapse-btn) + .expand-hint + .collapse-btn,
-.card[data-expanded="1"] .card-head-actions > .dd-wrap + .expand-hint + .collapse-btn {
-  border-top-left-radius: 6px;
-  border-bottom-left-radius: 6px;
-  border-top-right-radius: 999px;
-  border-bottom-right-radius: 999px;
+.card-scroll-box.exp-scroll-cap {
+  max-height: 340px;
 }
+.card-scroll-box .data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.card-scroll-box .data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-low);
+  padding: 7px 10px;
+  font-size: 10.3px;
+  font-weight: 660;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--outline);
+  text-align: left;
+  white-space: nowrap;
+}
+.card-scroll-box .data-table thead th.r { text-align: right; }
+.card-scroll-box .data-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--outline);
+  vertical-align: middle;
+}
+.card-scroll-box .data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.card-scroll-box .data-table tbody tr {
+  transition: background 120ms var(--e-std);
+}
+.card-scroll-box .data-table tbody tr:hover {
+  background: var(--surface-high);
+}
+.scroll-list-pad {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Compact M3E Protection / KPI 3-Tile Strip */
+.act-prot-strip {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+.act-prot-tile {
+  background: var(--surface-low);
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.act-prot-tile:first-child { border-radius: 14px 6px 6px 14px; }
+.act-prot-tile:last-child  { border-radius: 6px 14px 14px 6px; }
+.act-prot-k {
+  font-size: 10px;
+  color: var(--ink-3);
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.act-prot-v {
+  font-family: var(--font-display);
+  font-size: 13.4px;
+  font-weight: 700;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact Live Activity Header Console */
+.act-mini-console {
+  flex: 0 0 auto;
+  background: var(--surface-low);
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.act-mini-console .lc-headline {
+  font-size: 12.6px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.act-10m-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 5px;
+  border-top: 1px solid var(--outline);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+/* Compact M3E Guardrail Grid inside Aras Learning (Zero dropdown!) */
+.learn-guard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: auto;
+}
+.learn-guard-tile {
+  background: var(--surface-low);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.learn-guard-tile .act-prot-k { font-size: 10.4px; }
+.learn-guard-tile .act-prot-v { font-size: 13px; }
+
+/* Clean Inline Portfolio Allocation & Live Trade Pulse */
+.pf-alloc-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+  font-size: 11.6px;
+  color: var(--ink-2);
+}
+.pf-alloc-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.pf-alloc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.pf-alloc-dot.coins   { background: var(--ch-info); }
+.pf-alloc-dot.ready   { background: var(--ch-pos); }
+.pf-alloc-dot.reserve { background: var(--ch-warn); }
+.pf-last-trade-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: var(--surface-low);
+  border: 1px solid var(--outline);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  min-width: 0;
+}
+.pf-last-trade-copy {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-tf-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pf-tf-mini .conn-btn {
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: 10.6px;
+  font-weight: 620;
+}
+
+/* Holdings & Trades Merged Card & Activity Tab Bars */
+.ht-tabs-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ht-tabs-bar .conn-btn {
+  min-height: 30px;
+  padding: 3px 11px;
+  font-size: 11.6px;
+}
+
+/* Zakat card balanced vertical fit */
+#card-zakat .compact-body {
+  justify-content: space-between;
+}
+#card-zakat .hero-well {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+}
+#card-zakat .zakat-hero {
+  width: 100%;
+}
+
 .card-title {
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .card-sub {
   font-size: 11.8px;
   color: var(--ink-2);
-}
-
-/* Tactile Card Drag Handle (>= 44x44px hit target, calm at rest, stops click propagation) */
-.card-drag-handle {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  margin: -6px 0 -6px -8px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-3);
-  opacity: 0.42;
-  cursor: grab;
-  touch-action: none;
-  flex-shrink: 0;
-  transition: opacity 150ms var(--e-std), background 150ms var(--e-std), color 150ms var(--e-std), transform 150ms var(--press);
-}
-.card:hover .card-drag-handle,
-.card:focus-within .card-drag-handle,
-.card-drag-handle:focus-visible {
-  opacity: 1;
-}
-@media (pointer: coarse) {
-  .card-drag-handle { opacity: 0.72; }
-}
-.card-drag-handle:hover {
-  opacity: 1;
-  background: var(--surface-high);
-  color: var(--ink-1);
-}
-.card-drag-handle:active {
-  cursor: grabbing;
-  opacity: 1;
-  background: var(--info-tonal);
-  color: var(--info);
-  transform: scale(0.94);
 }
 
 .pill {
@@ -1676,19 +2007,67 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
   flex-wrap: wrap;
 }
 
-/* ── Portfolio Card ── */
+/* ── Portfolio Hero Card (Adaptive 1 / 2 / 3-Zone Responsive Layout) ── */
 .pf-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px 20px;
   align-items: center;
 }
-.card[data-density="empty"] .pf-hero {
-  grid-template-columns: minmax(0, 1fr);
+html[data-layout-tier="wide"] .pf-hero,
+html[data-layout-tier="ultra"] .pf-hero {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.08fr) minmax(0, 0.88fr);
 }
-.card[data-density="empty"] .pf-chart-col,
-.card[data-density="empty"] .pf-hist-row {
+html[data-layout-tier="compact"] .pf-hero {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.pf-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+html[data-layout-tier="wide"] .pf-side-col,
+html[data-layout-tier="ultra"] .pf-side-col {
+  padding-left: 18px;
+  border-left: 1px solid var(--outline);
+}
+html:not([data-layout-tier="wide"]):not([data-layout-tier="ultra"]) .pf-side-col {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--outline);
+}
+html[data-height-tier="short"] .pf-hero,
+html[data-height-tier="micro"] .pf-hero {
+  gap: 10px 16px;
+}
+html[data-height-tier="short"] .card,
+html[data-height-tier="micro"] .card {
+  padding: 12px 14px;
+}
+html[data-height-tier="short"] .card-head,
+html[data-height-tier="micro"] .card-head {
+  margin-bottom: 7px;
+}
+html[data-height-tier="micro"] .pf-hist-row {
   display: none;
+}
+html[data-height-tier="micro"] .pf-last-trade-bar {
+  padding: 6px 9px;
+}
+html[data-height-tier="micro"] .act-prot-tile {
+  padding: 5px 7px;
+}
+html[data-height-tier="micro"] .act-mini-console {
+  padding: 6px 9px;
+  gap: 3px;
+}
+html[data-height-tier="micro"] .act-mini-console .lc-headline {
+  -webkit-line-clamp: 1;
+}
+html[data-height-tier="micro"] .act-10m-bar {
+  padding-top: 3px;
 }
 .pf-hero-head {
   display: flex;
@@ -1699,18 +2078,25 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
 }
 .pf-val {
   font-family: var(--font-display);
-  font-size: clamp(27px, 6.8cqw, 40px);
+  font-size: clamp(26px, 5.2cqw, 38px);
   font-weight: 780;
   letter-spacing: -0.04em;
   line-height: 1.04;
   overflow-wrap: anywhere;
+  border-radius: 10px;
+  padding: 1px 4px;
+  margin-left: -4px;
 }
 .pf-val .sub { font-size: 0.56em; color: var(--ink-2); font-weight: 620; }
 .pf-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
-  gap: 7px 12px;
-  margin-top: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 14px;
+  margin-top: 9px;
+}
+html[data-layout-tier="medium"] .pf-kpis,
+html[data-layout-tier="ultra"] .pf-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .kpi-k { font-size: 11px; color: var(--ink-3); }
 .kpi-v {
@@ -2249,24 +2635,34 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
 
 /* ── Coins & Responsive Data Tables ── */
 .coins-bar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
   min-width: 0;
 }
+.coins-bar .conn-group {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.coins-bar .conn-btn {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
 .search-inp {
-  height: 32px;
-  flex: 1 1 124px;
-  min-width: 0;
-  max-width: 185px;
-  padding: 0 12px;
+  height: 30px;
+  flex: 1 1 82px;
+  min-width: 68px;
+  max-width: 170px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--outline);
   background: var(--surface-high);
   color: var(--ink-1);
-  font-size: 11.6px;
+  font-size: 11.4px;
 }
 .search-inp::placeholder { color: var(--ink-3); }
 
@@ -2299,17 +2695,24 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
 .coin-cell-text { min-width: 0; }
 .coin-cell-name { font-weight: 600; font-size: 12.2px; }
 .coin-cell-sub { font-size: 10.3px; color: var(--ink-3); overflow-wrap: anywhere; }
+.sig-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
 .sig-meter {
-  width: 52px;
+  width: 44px;
   height: 6px;
   border-radius: 999px;
-  background: var(--surface-low);
+  background: var(--surface-highest);
+  border: 1px solid var(--outline);
   overflow: hidden;
   display: inline-block;
   vertical-align: middle;
 }
-.sig-fill { display: block; height: 100%; border-radius: 999px; }
-.spark-cell-svg { width: 56px; height: 22px; margin-left: auto; }
+.sig-fill { display: block; height: 100%; border-radius: 999px; min-width: 4px; }
+.spark-cell-svg { width: 54px; height: 21px; margin-left: auto; }
 
 /* ── Learning, Trades, Statements, Zakat ── */
 .pat-row { margin-bottom: 6px; }
@@ -3014,19 +3417,24 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 }
 
 /* ── Container Queries (Placed After Base Rules) ── */
-@container (max-width: 540px) {
+@container (max-width: 560px) {
   .pf-hero { grid-template-columns: minmax(0, 1fr); }
   .corridor-row { grid-template-columns: minmax(0, 1fr); }
   .corridor-spark { display: none; }
-  .hide-narrow-col, .feed-pill-end, .expand-hint { display: none; }
-  .feed-item { grid-template-columns: 46px 28px minmax(0, 1fr); }
+  .feed-pill-end { display: none; }
+  .feed-item { grid-template-columns: 44px 26px minmax(0, 1fr); }
 }
 
-@container (max-width: 450px) {
-  .zakat-hero { grid-template-columns: minmax(0, 1fr); }
-  .hawl-ring-wrap { width: 88px; height: 88px; margin: 0 auto; }
-  .alloc-card { flex-direction: column; text-align: center; gap: 4px; padding: 8px 6px; }
+@container (max-width: 455px) {
+  .hide-narrow-col { display: none; }
+}
+
+@container (max-width: 390px) {
+  .hide-compact-col { display: none; }
+  .zakat-hero { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .hawl-ring-wrap { width: 82px; height: 82px; margin: 0 auto; }
   .search-inp { max-width: 100%; flex-basis: 100%; }
+  .pf-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container (max-width: 820px) {
@@ -3035,17 +3443,6 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 
 /* ── Viewport Media Queries (Placed Physically After All Base Rules) ── */
 @media (max-width: 1140px) {
-  .bento-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .card[data-col-span] {
-    grid-column: span 1;
-  }
-  .card[data-expanded="1"],
-  .card[data-col-span="12"],
-  .card[data-tablet-full="1"] {
-    grid-column: 1 / -1;
-  }
   .exp-3col, .exp-pf-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3083,16 +3480,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     transform: translateX(-50%);
     width: calc(100% - 20px);
   }
-  .bento-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 11px;
-  }
-  .card,
-  #card-portfolio,
-  #card-activity,
-  .card[data-col-span],
-  .card[data-expanded="1"] {
-    grid-column: 1 / -1 !important;
+  .card {
     border-radius: 22px;
     padding: 14px 15px;
   }
@@ -3285,19 +3673,20 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 
     <div class="bento-grid" id="bento-grid">
 
-      <!-- 1. PORTFOLIO -->
-      <section class="card" id="card-portfolio" data-card="portfolio" data-col-span="7" data-density="empty">
+      <!-- 1. PORTFOLIO HERO (Full-Width Adaptive 1 / 2 / 3-Zone Card — Live Trade Sync) -->
+      <section class="card" id="card-portfolio" data-card="portfolio" data-tone="emerald" data-span="6" data-density="empty">
         <div class="card-head" data-toggle-card="portfolio">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="portfolio" aria-label="Reorder Portfolio card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
+            <span class="card-tone-dot" aria-hidden="true"></span>
             <h2 class="card-title">Portfolio</h2>
             <span class="pill pos">Spot Halal</span>
+            <span class="pill num" id="pf-sync-pill">Synced</span>
           </div>
           <div class="card-head-actions">
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="portfolio">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="portfolio" aria-label="Expand or collapse Portfolio" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
@@ -3311,22 +3700,55 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
                 </div>
                 <div class="pf-kpis">
                   <div><div class="kpi-k">Spot Cash</div><div class="kpi-v num blur-sensitive" id="pf-cash-val">$0.00</div></div>
+                  <div><div class="kpi-k">In Coins</div><div class="kpi-v num blur-sensitive" id="pf-invested-val">$0.00</div></div>
                   <div><div class="kpi-k">Trading Profit</div><div class="kpi-v num blur-sensitive" id="pf-profit-val">$0.00</div></div>
                   <div><div class="kpi-k">Net Capital</div><div class="kpi-v num blur-sensitive" id="pf-net-cap">$0.00</div></div>
                 </div>
                 <div class="pf-hist-row">
-                  <span class="muted-caption">Recent P&amp;L</span>
+                  <span class="muted-caption">Monthly P&amp;L</span>
                   <svg class="pf-7d-svg" id="pf-7d-bars" viewBox="0 0 180 34"></svg>
                 </div>
               </div>
+
               <div class="pf-chart-col">
                 <div class="pf-chart-head">
-                  <span>Equity Curve</span>
-                  <span class="num" id="pf-chart-pct">0.00%</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span>Equity Curve</span>
+                    <span class="num" id="pf-chart-pct">0.00%</span>
+                  </span>
+                  <div class="conn-group pf-tf-mini" id="pf-mini-tf-group" role="group" aria-label="Equity timeframe">
+                    <button type="button" class="conn-btn" data-tf="1D">1D</button>
+                    <button type="button" class="conn-btn" data-tf="1W">1W</button>
+                    <button type="button" class="conn-btn" data-tf="1M" data-on="1">1M</button>
+                    <button type="button" class="conn-btn" data-tf="ALL">All</button>
+                  </div>
                 </div>
                 <div class="chart-stage" id="wrap-pf-mini">
                   <svg id="pf-mini-svg" viewBox="0 0 262 104"></svg>
                   <div class="chart-tip num" id="tip-pf-mini"></div>
+                </div>
+              </div>
+
+              <div class="pf-side-col">
+                <div>
+                  <div class="pf-chart-head" style="margin-bottom:5px;">
+                    <span>Capital Allocation</span>
+                    <span class="num muted-caption" id="pf-alloc-summary">0 positions</span>
+                  </div>
+                  <div class="alloc-bar">
+                    <div class="seg-coins" id="alloc-seg-coins" style="width:0%"></div>
+                    <div class="seg-ready" id="alloc-seg-ready" style="width:0%"></div>
+                    <div class="seg-reserve" id="alloc-seg-reserve" style="width:0%"></div>
+                  </div>
+                  <div class="pf-alloc-inline">
+                    <span class="pf-alloc-item"><span class="pf-alloc-dot coins"></span>Coins <strong class="num" id="ring-coins-pct">0%</strong> <span class="num blur-sensitive muted-caption" id="alloc-coins-val">$0</span></span>
+                    <span class="pf-alloc-item"><span class="pf-alloc-dot ready"></span>Ready <strong class="num" id="ring-ready-pct">0%</strong> <span class="num blur-sensitive muted-caption" id="alloc-ready-val">$0</span></span>
+                    <span class="pf-alloc-item"><span class="pf-alloc-dot reserve"></span>Reserve <strong class="num" id="ring-res-pct">0%</strong> <span class="num blur-sensitive muted-caption" id="alloc-res-val">$0</span></span>
+                  </div>
+                </div>
+                <div class="pf-last-trade-bar" id="pf-last-trade-bar">
+                  <span class="pf-last-trade-copy" id="pf-last-trade-copy">Monitoring 9 Halal pairs &middot; awaiting next Spot fill</span>
+                  <span class="pill num" id="pf-last-trade-pill">Live</span>
                 </div>
               </div>
             </div>
@@ -3339,55 +3761,6 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             <div class="conn-group xs">
               <button type="button" class="conn-btn" data-resolve-flow="transfer">Personal Transfer</button>
               <button type="button" class="conn-btn" data-resolve-flow="fee">Exchange Fee</button>
-            </div>
-          </div>
-
-          <div class="pf-alloc-footer">
-            <div class="alloc-bar">
-              <div class="seg-coins" id="alloc-seg-coins" style="width:0%"></div>
-              <div class="seg-ready" id="alloc-seg-ready" style="width:0%"></div>
-              <div class="seg-reserve" id="alloc-seg-reserve" style="width:0%"></div>
-            </div>
-            <div class="alloc-grid">
-              <div class="alloc-card">
-                <div class="ring-mini">
-                  <svg width="32" height="32" viewBox="0 0 36 36">
-                    <circle cx="18" cy="18" r="14" fill="none" stroke="var(--surface-low)" stroke-width="3.5"/>
-                    <circle id="ring-coins-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--ch-info)" stroke-width="3.5" stroke-dasharray="88" stroke-dashoffset="88" stroke-linecap="round" transform="rotate(-90 18 18)"/>
-                  </svg>
-                  <span id="ring-coins-pct">0%</span>
-                </div>
-                <div class="alloc-card-copy">
-                  <div class="muted-caption">In Coins</div>
-                  <div class="num blur-sensitive alloc-val" id="alloc-coins-val">$0.00</div>
-                </div>
-              </div>
-              <div class="alloc-card">
-                <div class="ring-mini">
-                  <svg width="32" height="32" viewBox="0 0 36 36">
-                    <circle cx="18" cy="18" r="14" fill="none" stroke="var(--surface-low)" stroke-width="3.5"/>
-                    <circle id="ring-ready-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--ch-pos)" stroke-width="3.5" stroke-dasharray="88" stroke-dashoffset="88" stroke-linecap="round" transform="rotate(-90 18 18)"/>
-                  </svg>
-                  <span id="ring-ready-pct">0%</span>
-                </div>
-                <div class="alloc-card-copy">
-                  <div class="muted-caption">Ready Cash</div>
-                  <div class="num blur-sensitive alloc-val" id="alloc-ready-val">$0.00</div>
-                </div>
-              </div>
-              <div class="alloc-card">
-                <div class="ring-mini">
-                  <svg width="32" height="32" viewBox="0 0 36 36">
-                    <circle cx="18" cy="18" r="14" fill="none" stroke="var(--surface-low)" stroke-width="3.5"/>
-                    <circle id="ring-res-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--ch-warn)" stroke-width="3.5" stroke-dasharray="88" stroke-dashoffset="88" stroke-linecap="round" transform="rotate(-90 18 18)"/>
-                  </svg>
-                  <span id="ring-res-pct">0%</span>
-                </div>
-                <div class="alloc-card-copy">
-                  <div class="muted-caption">Reserved</div>
-                  <div class="num blur-sensitive alloc-val" id="alloc-res-val">$0.00</div>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -3433,123 +3806,76 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         </div>
       </section>
 
-      <!-- 2. LIVE ACTIVITY -->
-      <section class="card" id="card-activity" data-card="activity" data-col-span="5" data-density="sparse">
+      <!-- 2. LIVE ACTIVITY & PROTECTION (Protection Gauges Integrated Here + Scrollable Feed & 9 Streams) -->
+      <section class="card" id="card-activity" data-card="activity" data-tone="blue" data-span="2" data-density="sparse">
         <div class="card-head" data-toggle-card="activity">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="activity" aria-label="Reorder Live Activity card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
+            <span class="card-tone-dot" aria-hidden="true"></span>
             <h2 class="card-title">Live Activity</h2>
             <span class="pill info" id="act-top-pill"><span class="pulse-dot info"></span>Standby</span>
           </div>
           <div class="card-head-actions">
             <button type="button" class="btn btn-sm" id="btn-activity-recalibrate" data-trigger-recalibrate="1">Recalibrate</button>
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="activity">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="activity" aria-label="Expand or collapse Live Activity" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
         <div class="compact-body">
-          <div class="live-console">
+          <div class="act-mini-console">
             <div class="lc-meta">
               <span class="lc-meta-left" id="lc-meta-left">
                 <span class="cadence-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-                <span id="lc-scan-lbl">Standby · Passive market scan</span>
+                <span id="lc-scan-lbl">Standby &middot; Passive scan</span>
               </span>
               <span class="num" id="lc-cal-lbl">Calibrating</span>
             </div>
-
-            <!-- (b) Doing Specifically with Per-Activity Distinct Icon -->
             <div class="lc-doing-row">
               <span class="act-kind-badge" id="lc-kind-badge" data-kind="scanning"></span>
               <div class="lc-doing-copy">
                 <div class="lc-headline" id="lc-headline">Monitoring approved Halal Spot pairs and refreshing candle priors.</div>
-                <div class="lc-detail" id="lc-detail">Spot quotes update continuously while protective cash reserve rules stay active.</div>
               </div>
             </div>
-
-            <!-- (a) Watching Specifically: All 9 Halal Coins + 10m Verdicts -->
-            <div class="lc-section-box">
-              <div class="lc-sec-head">
-                <span>Watching 9 Halal Streams &middot; 10m Verdicts</span>
-                <span class="num" id="lc-watching-summary">9 / 9 analyzed</span>
-              </div>
-              <div class="watch-pill-grid" id="lc-watching-primary"></div>
-              <div class="collapse-block" id="collapse-watching-coins" data-collapse-key="watching_coins_overflow" data-open="0" hidden style="margin-top:6px;">
-                <button type="button" class="collapse-trigger" data-toggle-collapse="watching_coins_overflow">
-                  <span id="lbl-watching-overflow">All 9 Halal pairs (+5 more)</span>
-                  <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-                <div class="collapse-panel">
-                  <div class="watch-pill-grid" id="lc-watching-overflow"></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- (c) 10-Minute Situational Decision & 3 Live Checks -->
-            <div class="lc-section-box" id="lc-situational-box">
-              <div class="lc-sec-head">
-                <span>10-Minute Situational Decision</span>
-                <span class="lc-sec-badges">
-                  <span class="verdict-tag md" id="lc-decision-pill" data-verdict="HOLD">10m &middot; HOLD</span>
-                  <span class="pill info num" id="lc-next-countdown">Next 10m decision in 10:00 &middot; Floor 20s</span>
-                </span>
-              </div>
-              <div class="lc-when-text" id="lc-next-when">Evaluates 30d/90d history, 9-coin Spot breadth, order flow, and PAXG gold hedge every 10 minutes while 20s floor checks stay active.</div>
-              <div class="collapse-block" id="collapse-situational-checks" data-collapse-key="situational_checks" data-open="0" style="margin-top:6px;">
-                <button type="button" class="collapse-trigger" data-toggle-collapse="situational_checks">
-                  <span id="lbl-situational-checks">Old history (30d/90d) &amp; full 9-coin market checks (3)</span>
-                  <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-                <div class="collapse-panel">
-                  <div class="sit-checks-stack">
-                    <div class="sit-check-item">
-                      <div class="sit-check-title"><span>Old History Check (30d / 90d)</span><span class="drv-chip num" id="lc-old-history-badge">30d / 90d</span></div>
-                      <div class="sit-check-copy" id="lc-old-history-summary">Comparing current Spot levels and volatility against 30-day and 90-day candle baselines across all 9 Halal coins.</div>
-                    </div>
-                    <div class="sit-check-item">
-                      <div class="sit-check-title"><span>Full Market Check (9 / 9 Breadth &amp; Gold Hedge)</span><span class="drv-chip num" id="lc-full-market-badge">9 / 9 pairs</span></div>
-                      <div class="sit-check-copy" id="lc-full-market-summary">Checking 9-coin breadth, Spot order flow, spread quality, BTC direction, and PAXG physical gold hedge.</div>
-                    </div>
-                    <div class="sit-check-item">
-                      <div class="sit-check-title"><span>Per-Coin 10-Minute Verdicts</span><span class="drv-chip num" id="lc-verdict-tally">9 HOLD</span></div>
-                      <div class="coin-verdict-list" id="lc-coin-decisions-list"></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="driver-strip" id="lc-driver-strip">
-              <span class="drv-chip">1x Halal Spot</span>
-              <span class="drv-chip">Withdrawals disabled</span>
-            </div>
-
-            <div class="fc-gauge-wrap">
-              <span class="num">Floor</span>
-              <svg class="wavy-track" viewBox="0 0 240 22" preserveAspectRatio="none" aria-label="Live scan wave">
-                <line x1="0" y1="11" x2="240" y2="11" stroke="var(--surface-highest)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-                <g clip-path="url(#waveClipLive)">
-                  <path class="wavy-flow" vector-effect="non-scaling-stroke" d="M 0 11 Q 7 4 14 11 T 28 11 T 42 11 T 56 11 T 70 11 T 84 11 T 98 11 T 112 11 T 126 11 T 140 11 T 154 11 T 168 11 T 182 11 T 196 11 T 210 11 T 224 11 T 238 11 T 252 11 T 266 11 T 280 11" fill="none" stroke="var(--ch-info)" stroke-width="2.4" stroke-linecap="round"/>
-                </g>
-                <defs><clipPath id="waveClipLive"><rect x="34" y="0" width="172" height="22" rx="4"/></clipPath></defs>
-                <line x1="120" y1="3" x2="120" y2="19" stroke="var(--outline-strong)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-              </svg>
-              <span class="num">Target</span>
-              <span class="pill num" id="lc-gauge-pill">Standby</span>
+            <div class="act-10m-bar">
+              <span class="verdict-tag" id="lc-decision-pill" data-verdict="HOLD">10m &middot; HOLD</span>
+              <span class="num muted-caption" id="lc-next-countdown">Next 10m in 10:00 &middot; Floor 20s</span>
             </div>
           </div>
 
-          <div class="grp-list" id="activity-feed-list"></div>
-          <div class="collapse-block" id="collapse-activity-feed" data-collapse-key="activity_overflow" data-open="0" hidden>
-            <button type="button" class="collapse-trigger" data-toggle-collapse="activity_overflow">
-              <span id="lbl-activity-overflow">Earlier activity entries</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="grp-list" id="activity-feed-overflow"></div>
+          <!-- Integrated Protection Telemetry (Moved from Trades & Protection) -->
+          <div class="act-prot-strip" aria-label="Spot Protection Guardrails">
+            <div class="act-prot-tile">
+              <span class="act-prot-k">Shield &middot; Coin Cap</span>
+              <span class="act-prot-v num" id="tr-arc-cap">12%</span>
             </div>
+            <div class="act-prot-tile">
+              <span class="act-prot-k">Free Cash</span>
+              <span class="act-prot-v num" id="tr-arc-cash">0%</span>
+            </div>
+            <div class="act-prot-tile">
+              <span class="act-prot-k">Spot Floors</span>
+              <span class="act-prot-v num" id="tr-arc-floors">0 / 0</span>
+            </div>
+          </div>
+
+          <div class="ht-tabs-bar">
+            <div class="conn-group sm" id="act-compact-tabs" role="tablist">
+              <button type="button" class="conn-btn" data-act-tab="feed" data-on="1">Live Feed</button>
+              <button type="button" class="conn-btn" data-act-tab="streams" data-on="0">9 Streams</button>
+            </div>
+            <span class="muted-caption num" id="lc-watching-summary">9 / 9 live</span>
+          </div>
+
+          <div class="card-scroll-box" id="act-compact-feed-pane">
+            <div class="scroll-list-pad" id="activity-feed-list"></div>
+          </div>
+          <div class="card-scroll-box" id="act-compact-streams-pane" hidden>
+            <table class="data-table">
+              <thead><tr><th>Pair</th><th class="r">Price</th><th class="r">Ready</th><th class="r">10m</th></tr></thead>
+              <tbody id="lc-watching-tbody"></tbody>
+            </table>
           </div>
         </div>
 
@@ -3572,13 +3898,13 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <div class="muted-caption num" id="exp-10m-countdown" style="margin-top:6px;">Next 10m decision in 10:00 &middot; Protective floor check 20s</div>
             </div>
           </div>
-          <div class="collapse-block" id="collapse-exp-scorecard" data-collapse-key="exp_9coin_scorecard" data-open="0" style="margin-bottom:10px;">
-            <button type="button" class="collapse-trigger" data-toggle-collapse="exp_9coin_scorecard">
-              <span id="lbl-exp-scorecard">All 9 Halal coin situational verdicts &amp; notes (9)</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="coin-verdict-list" id="exp-coin-decisions-list"></div>
+          <div class="tonal-well" style="margin-bottom:10px;">
+            <div class="mini-row" style="margin-bottom:8px;">
+              <span class="section-heading" style="margin-bottom:0;">All 9 Halal Coin Situational Verdicts</span>
+              <span class="pill num" id="lc-verdict-tally">9 HOLD</span>
+            </div>
+            <div class="card-scroll-box exp-scroll-cap" style="max-height:220px;">
+              <div class="scroll-list-pad coin-verdict-list" id="exp-coin-decisions-list"></div>
             </div>
           </div>
           <div class="exp-toolbar">
@@ -3588,91 +3914,89 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <button type="button" class="conn-btn" data-af="watch">Watches</button>
               <button type="button" class="conn-btn" data-af="trade">Trades</button>
             </div>
-            <span class="muted-caption">Live telemetry, calibration checkpoints, and verified Spot actions</span>
+            <span class="muted-caption">Live telemetry, protection checkpoints, and verified Spot actions</span>
           </div>
-          <div class="tonal-well table-wrap">
+          <div class="card-scroll-box exp-scroll-cap">
             <table class="data-table resp-table" id="act-table">
               <thead><tr><th>Time</th><th>Activity</th><th>Decision &amp; Reason</th><th>Category</th><th class="r">Signal</th><th class="r">Status</th></tr></thead>
               <tbody id="act-tbody"></tbody>
             </table>
-            <div class="collapse-block" id="collapse-act-table" data-collapse-key="activity_table_overflow" data-open="0" hidden style="margin-top:8px;">
-              <button type="button" class="collapse-trigger" data-toggle-collapse="activity_table_overflow">
-                <span id="lbl-act-table-overflow">Older timeline entries</span>
-                <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-              </button>
-              <div class="collapse-panel">
-                <table class="data-table resp-table">
-                  <tbody id="act-tbody-overflow"></tbody>
-                </table>
-              </div>
-            </div>
           </div>
         </div>
       </section>
 
-      <!-- 3. HOLDINGS -->
-      <section class="card" id="card-holdings" data-card="holdings" data-col-span="6" data-density="empty">
+      <!-- 3. HOLDINGS & TRADES (Unified Useful Card — Active Positions + Scrollable Live Spot Fills) -->
+      <section class="card" id="card-holdings" data-card="holdings" data-tone="teal" data-span="2" data-density="empty">
         <div class="card-head" data-toggle-card="holdings">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="holdings" aria-label="Reorder Holdings card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
-            <h2 class="card-title">Holdings</h2>
+            <span class="card-tone-dot" aria-hidden="true"></span>
+            <h2 class="card-title">Holdings &amp; Trades</h2>
             <span class="pill num blur-sensitive" id="holdings-total-pill">$0.00</span>
             <span class="pill num blur-sensitive" id="holdings-pnl-pill">$0.00</span>
           </div>
           <div class="card-head-actions">
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="holdings">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="holdings" aria-label="Expand or collapse Holdings and Trades" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
         <div class="compact-body">
-          <div id="holdings-list"></div>
-          <div class="collapse-block" id="collapse-holdings" data-collapse-key="holdings_overflow" data-open="0" hidden>
-            <button type="button" class="collapse-trigger" data-toggle-collapse="holdings_overflow">
-              <span id="lbl-holdings-overflow">Additional held positions</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="grp-list" id="holdings-overflow-list"></div>
+          <div class="act-prot-strip">
+            <div class="act-prot-tile">
+              <span class="act-prot-k">Spot Share</span>
+              <span class="act-prot-v num" id="hold-kpi-share">0.0%</span>
+            </div>
+            <div class="act-prot-tile">
+              <span class="act-prot-k">Open P&amp;L</span>
+              <span class="act-prot-v num blur-sensitive" id="hold-kpi-pnl">$0.00</span>
+            </div>
+            <div class="act-prot-tile">
+              <span class="act-prot-k">Recent Fills</span>
+              <span class="act-prot-v num" id="trades-top-pill">0 fills</span>
             </div>
           </div>
 
-          <div class="tonal-well tonal-well-footer" id="holdings-summary-well">
-            <div class="mini-row">
-              <span class="section-heading" style="margin-bottom:0;">Active Hold &amp; Floor Status</span>
-              <span class="pill" id="holdings-armed-pill">0 active</span>
+          <div class="ht-tabs-bar">
+            <div class="conn-group sm" id="ht-tab-group" role="tablist">
+              <button type="button" class="conn-btn" id="ht-tab-holdings-btn" data-ht-tab="holdings" data-on="1">Holdings (0)</button>
+              <button type="button" class="conn-btn" id="ht-tab-trades-btn" data-ht-tab="trades" data-on="0">Trades (0)</button>
             </div>
-            <div class="kv-2" id="holdings-kpi-grid">
-              <div class="kv-b"><div class="kpi-k">Unrealized P&amp;L</div><div class="kpi-v num blur-sensitive" id="hold-kpi-pnl">$0.00</div></div>
-              <div class="kv-b"><div class="kpi-k">Portfolio Share</div><div class="kpi-v num" id="hold-kpi-share">0.0% Spot</div></div>
-              <div class="kv-b"><div class="kpi-k">Protective Floors</div><div class="kpi-v num" id="hold-kpi-floors">Standby</div></div>
-              <div class="kv-b"><div class="kpi-k">Per-Coin Cap</div><div class="kpi-v num" id="hold-kpi-cap">12% max</div></div>
-            </div>
+            <span class="muted-caption num" id="hold-kpi-floors">Standby</span>
+          </div>
+
+          <div class="card-scroll-box" id="ht-holdings-pane">
+            <div class="scroll-list-pad" id="holdings-list"></div>
+          </div>
+          <div class="card-scroll-box" id="ht-trades-pane" hidden>
+            <table class="data-table">
+              <thead><tr><th>Coin</th><th>Action</th><th class="r hide-compact-col">Price</th><th class="r">Size</th></tr></thead>
+              <tbody id="trades-compact-tbody"></tbody>
+            </table>
           </div>
         </div>
 
         <div class="expand-drawer" id="expand-holdings"></div>
       </section>
 
-      <!-- 4. COINS -->
-      <section class="card" id="card-coins" data-card="coins" data-col-span="6" data-density="rich">
+      <!-- 4. COINS (Bounded Internal Scrollable M3E Table — All 9 Approved Coins, Zero Dropdown!) -->
+      <section class="card" id="card-coins" data-card="coins" data-tone="violet" data-span="2" data-density="rich">
         <div class="card-head" data-toggle-card="coins">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="coins" aria-label="Reorder Coins card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
+            <span class="card-tone-dot" aria-hidden="true"></span>
             <h2 class="card-title">Coins</h2>
             <span class="pill pos">9 Approved</span>
           </div>
           <div class="card-head-actions">
             <div class="dd-wrap" id="dd-coins-jump" data-dropdown="coins-jump" data-open="0">
-              <button type="button" class="btn btn-sm" data-dd-trigger="coins-jump">Inspect Coin &#9662;</button>
+              <button type="button" class="btn btn-sm" data-dd-trigger="coins-jump">Inspect &#9662;</button>
               <div class="dd-menu" id="dd-coins-menu"></div>
             </div>
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="coins">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="coins" aria-label="Expand or collapse Coins" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
@@ -3683,46 +4007,33 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <button type="button" class="conn-btn" data-cf="holding" id="cf-held-btn">Held 0</button>
               <button type="button" class="conn-btn" data-cf="watching" id="cf-watch-btn">Watch 9</button>
             </div>
-            <input class="search-inp" id="coin-search" type="text" placeholder="Filter coins..." aria-label="Filter coins">
+            <input class="search-inp" id="coin-search" type="text" placeholder="Filter..." aria-label="Filter coins">
           </div>
-          <div class="table-wrap">
+          <div class="card-scroll-box">
             <table class="data-table">
-              <thead><tr><th>Coin</th><th class="hide-narrow-col">Readiness</th><th class="r hide-narrow-col">24h</th><th class="r">Price</th></tr></thead>
+              <thead><tr><th>Coin</th><th class="hide-compact-col">Ready</th><th class="r hide-narrow-col">Trend</th><th class="r">Price</th></tr></thead>
               <tbody id="coins-tbody"></tbody>
             </table>
-          </div>
-          <div class="collapse-block" id="collapse-coins" data-collapse-key="coins_overflow" data-open="0" hidden>
-            <button type="button" class="collapse-trigger" data-toggle-collapse="coins_overflow">
-              <span id="lbl-coins-overflow">More approved coins (5)</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="table-wrap">
-                <table class="data-table">
-                  <tbody id="coins-tbody-overflow"></tbody>
-                </table>
-              </div>
-            </div>
           </div>
         </div>
 
         <div class="expand-drawer" id="expand-coins"></div>
       </section>
 
-      <!-- 5. ARAS LEARNING -->
-      <section class="card" id="card-learning" data-card="learning" data-col-span="4" data-density="sparse">
+      <!-- 5. ARAS LEARNING (Chart + Always-Visible M3E Guardrail & Memory Grid — Zero Dropdown!) -->
+      <section class="card" id="card-learning" data-card="learning" data-tone="amber" data-span="2" data-density="sparse">
         <div class="card-head" data-toggle-card="learning">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="learning" aria-label="Reorder Aras Learning card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
+            <span class="card-tone-dot" aria-hidden="true"></span>
             <h2 class="card-title">Aras Learning</h2>
             <span class="pill num" id="learn-top-pill">Uncalibrated</span>
           </div>
           <div class="card-head-actions">
             <button type="button" class="btn btn-sm" id="btn-learning-recalibrate" data-trigger-recalibrate="1">Recalibrate</button>
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="learning">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="learning" aria-label="Expand or collapse Aras Learning" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
@@ -3733,7 +4044,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <span class="num" id="learn-bars-lbl">0 bars</span>
             </div>
             <div class="chart-stage" id="wrap-learn-mini">
-              <svg id="learn-mini-svg" viewBox="0 0 320 76"></svg>
+              <svg id="learn-mini-svg" viewBox="0 0 320 82"></svg>
               <div class="chart-tip num" id="tip-learn-mini"></div>
             </div>
           </div>
@@ -3748,21 +4059,11 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <span class="num" id="learn-10m-countdown">Next 10m in 10:00</span>
             </span>
           </div>
-          <div class="collapse-block" id="collapse-learning-guardrails" data-collapse-key="learning_guardrails" data-open="0">
-            <button type="button" class="collapse-trigger" data-toggle-collapse="learning_guardrails">
-              <span id="lbl-learning-guardrails">Sizing &amp; reserve guardrails (2)</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="pat-row">
-                <div class="pat-head"><span>Cash Reserve Target</span><strong class="num" id="pat-res-val">20%</strong></div>
-                <div class="pat-track"><div class="pat-fill" id="pat-res-fill" style="width:20%;background:var(--ch-info);"></div></div>
-              </div>
-              <div class="pat-row">
-                <div class="pat-head"><span>Per-Coin Allocation Cap</span><strong class="num" id="pat-cap-val">12%</strong></div>
-                <div class="pat-track"><div class="pat-fill" id="pat-cap-fill" style="width:12%;background:var(--ch-gold);"></div></div>
-              </div>
-            </div>
+          <div class="learn-guard-grid">
+            <div class="learn-guard-tile"><span class="act-prot-k">Cash Reserve</span><strong class="act-prot-v num" id="pat-res-val">20%</strong></div>
+            <div class="learn-guard-tile"><span class="act-prot-k">Coin Cap</span><strong class="act-prot-v num" id="pat-cap-val">12%</strong></div>
+            <div class="learn-guard-tile"><span class="act-prot-k">Patterns</span><strong class="act-prot-v num" id="learn-compact-atoms">0</strong></div>
+            <div class="learn-guard-tile"><span class="act-prot-k">Outcomes</span><strong class="act-prot-v num" id="learn-compact-outcomes">0</strong></div>
           </div>
         </div>
 
@@ -3794,7 +4095,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             <div class="tonal-well">
               <div class="section-heading">Calibration &amp; Situational Checks</div>
               <div class="grp-list">
-                <div class="grp-item muted-body" id="learn-exp-summary">Connect your Binance API key under Account or run Recalibrate to refresh historical candles and priors.</div>
+                <div class="grp-item muted-body" id="learn-exp-summary">Connect your Binance API key under Settings or run Recalibrate to refresh historical candles and priors.</div>
                 <div class="grp-item mini-row"><div class="row-left"><strong>30d / 90d history check</strong><div class="muted-caption" id="learn-tel-history-sub">Historical regime across 9 Halal pairs</div></div><span class="pill info num" id="learn-tel-history">30d / 90d</span></div>
                 <div class="grp-item mini-row"><div class="row-left"><strong>9-coin market check</strong><div class="muted-caption" id="learn-tel-market-sub">Breadth, order flow &amp; PAXG gold hedge</div></div><span class="verdict-tag" id="learn-tel-verdict" data-verdict="HOLD">HOLD</span></div>
                 <div class="grp-item mini-row"><div class="row-left"><strong>Watched Halal streams</strong><div class="muted-caption">Approved Spot pairs &amp; checkpoint</div></div><span class="lc-sec-badges"><span class="pill pos num" id="learn-tel-streams">9 / 9</span><span class="pill num" id="learn-tel-stamp">Standby</span></span></div>
@@ -3805,78 +4106,11 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         </div>
       </section>
 
-      <!-- 6. TRADES & PROTECTION -->
-      <section class="card" id="card-trades" data-card="trades" data-col-span="4" data-density="empty">
-        <div class="card-head" data-toggle-card="trades">
-          <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="trades" aria-label="Reorder Trades and Protection card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
-            <h2 class="card-title">Trades &amp; Protection</h2>
-            <span class="pill" id="trades-top-pill">0 fills</span>
-          </div>
-          <div class="card-head-actions">
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="trades">Collapse &times;</button>
-          </div>
-        </div>
-
-        <div class="compact-body">
-          <div class="arc-row">
-            <div class="arc-card">
-              <svg width="48" height="28" viewBox="0 0 60 36"><path d="M8 32 A22 22 0 0 1 52 32" fill="none" stroke="var(--surface-low)" stroke-width="5.5" stroke-linecap="round"/><path d="M8 32 A22 22 0 0 1 38 12" fill="none" stroke="var(--ch-info)" stroke-width="5.5" stroke-linecap="round"/></svg>
-              <div class="arc-val num" id="tr-arc-cap">12%</div>
-              <div class="arc-lbl">Coin Cap</div>
-            </div>
-            <div class="arc-card">
-              <svg width="48" height="28" viewBox="0 0 60 36"><path d="M8 32 A22 22 0 0 1 52 32" fill="none" stroke="var(--surface-low)" stroke-width="5.5" stroke-linecap="round"/><path d="M8 32 A22 22 0 0 1 42 14" fill="none" stroke="var(--ch-pos)" stroke-width="5.5" stroke-linecap="round"/></svg>
-              <div class="arc-val num" id="tr-arc-cash">0%</div>
-              <div class="arc-lbl">Free Cash</div>
-            </div>
-            <div class="arc-card">
-              <svg width="48" height="28" viewBox="0 0 60 36"><path d="M8 32 A22 22 0 0 1 52 32" fill="none" stroke="var(--surface-low)" stroke-width="5.5" stroke-linecap="round"/><path d="M8 32 A22 22 0 0 1 52 32" fill="none" stroke="var(--ch-gold)" stroke-width="5.5" stroke-linecap="round"/></svg>
-              <div class="arc-val num" id="tr-arc-floors">0 / 0</div>
-              <div class="arc-lbl">Floors</div>
-            </div>
-          </div>
-          <div class="grp-list" id="trades-compact-list"></div>
-          <div class="collapse-block" id="collapse-trades" data-collapse-key="trades_overflow" data-open="0" hidden>
-            <button type="button" class="collapse-trigger" data-toggle-collapse="trades_overflow">
-              <span id="lbl-trades-overflow">Earlier Spot fills</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="grp-list" id="trades-overflow-list"></div>
-            </div>
-          </div>
-          <div class="collapse-block" id="collapse-trades-archive" data-collapse-key="trades_archive_v1" data-open="0" hidden>
-            <button type="button" class="collapse-trigger" data-toggle-collapse="trades_archive_v1">
-              <span id="lbl-trades-archive">Archived V1 history</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="grp-list" id="trades-archive-list"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="expand-drawer" id="expand-trades">
-          <div class="tonal-well table-wrap">
-            <table class="data-table resp-table" id="trades-table">
-              <thead><tr><th>Date</th><th>Coin</th><th>Action</th><th class="r">Price</th><th class="r">Fee</th><th class="r">Outcome</th></tr></thead>
-              <tbody id="trades-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- 7. STATEMENTS & CAPITAL FLOWS -->
-      <section class="card" id="card-statements" data-card="statements" data-col-span="4" data-density="empty">
+      <!-- 6. STATEMENTS & CAPITAL FLOWS (Bounded Scrollable Statements Table — Zero Dropdown!) -->
+      <section class="card" id="card-statements" data-card="statements" data-tone="rose" data-span="2" data-density="empty">
         <div class="card-head" data-toggle-card="statements">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="statements" aria-label="Reorder Statements card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
+            <span class="card-tone-dot" aria-hidden="true"></span>
             <h2 class="card-title">Statements</h2>
             <span class="pill" id="stmt-status-pill">No statements</span>
           </div>
@@ -3885,8 +4119,10 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <button type="button" class="btn btn-sm" data-dd-trigger="stmt-export">Export &#9662;</button>
               <div class="dd-menu" id="dd-stmt-menu"></div>
             </div>
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="statements">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="statements" aria-label="Expand or collapse Statements" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
@@ -3895,15 +4131,11 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             <div class="stmt-kpi"><div class="kpi-k">Net Capital</div><div class="kpi-v num blur-sensitive" id="stmt-cap-compact">$0.00</div></div>
             <div class="stmt-kpi"><div class="kpi-k">Trading Profit</div><div class="kpi-v num blur-sensitive" id="stmt-pnl-compact">$0.00</div></div>
           </div>
-          <div class="grp-list" id="stmt-compact-list"></div>
-          <div class="collapse-block" id="collapse-statements" data-collapse-key="statements_overflow" data-open="0" hidden>
-            <button type="button" class="collapse-trigger" data-toggle-collapse="statements_overflow">
-              <span id="lbl-statements-overflow">Earlier monthly statements</span>
-              <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="collapse-panel">
-              <div class="grp-list" id="stmt-overflow-list"></div>
-            </div>
+          <div class="card-scroll-box">
+            <table class="data-table">
+              <thead><tr><th>Period</th><th class="r hide-compact-col">Fills</th><th class="r">Net P&amp;L</th><th class="r">Files</th></tr></thead>
+              <tbody id="stmt-compact-tbody"></tbody>
+            </table>
           </div>
         </div>
 
@@ -3930,34 +4162,38 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             </div>
 
             <div class="tonal-well">
-              <div class="mini-row">
-                <span class="section-heading">Detected Balance Changes</span>
+              <div class="mini-row" style="margin-bottom:6px;">
+                <span class="section-heading" style="margin-bottom:0;">Detected Balance Changes</span>
                 <span class="pill pos" id="flow-pending-badge">All reconciled</span>
               </div>
-              <div class="grp-list" id="flow-log-list"></div>
+              <div class="card-scroll-box exp-scroll-cap" style="max-height:240px;">
+                <div class="scroll-list-pad" id="flow-log-list"></div>
+              </div>
             </div>
 
             <div class="tonal-well">
               <div class="section-heading">Monthly Statements Archive</div>
-              <div class="grp-list" id="stmt-archive-list"></div>
+              <div class="card-scroll-box exp-scroll-cap" style="max-height:240px;">
+                <div class="scroll-list-pad" id="stmt-archive-list"></div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 8. ZAKAT -->
-      <section class="card" id="card-zakat" data-card="zakat" data-col-span="6" data-density="sparse">
+      <!-- 7. ZAKAT (Toggleable in Settings — Balanced Equal-Height Card) -->
+      <section class="card" id="card-zakat" data-card="zakat" data-tone="gold" data-span="2" data-density="sparse">
         <div class="card-head" data-toggle-card="zakat">
           <div class="card-title-row">
-            <button type="button" class="card-drag-handle" data-drag-card="zakat" aria-label="Reorder Zakat card" title="Drag or use Left/Right arrows to reorder">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>
-            </button>
+            <span class="card-tone-dot" aria-hidden="true"></span>
             <h2 class="card-title">Zakat</h2>
             <span class="pill warn" id="zakat-top-pill">Practice Preview</span>
           </div>
           <div class="card-head-actions">
-            <span class="expand-hint">Expand &#8599;</span>
-            <button type="button" class="btn btn-sm collapse-btn" data-close-card="zakat">Collapse &times;</button>
+            <button type="button" class="card-expand-btn" data-toggle-btn="zakat" aria-label="Expand or collapse Zakat" title="Expand / Collapse">
+              <svg class="ico-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              <svg class="ico-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
@@ -3983,7 +4219,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             </div>
           </div>
           <div class="zakat-note preview" id="zakat-venue-note">
-            <span id="zakat-venue-note-text">Practice balance preview · Live Hawl activates with Live key</span>
+            <span id="zakat-venue-note-text">Practice balance preview &middot; Live Hawl activates with Live key</span>
             <span class="pill" id="zk-compact-status">Below threshold</span>
           </div>
         </div>
@@ -4021,15 +4257,8 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             </div>
             <div class="tonal-well">
               <div class="section-heading">Zakatable Spot Breakdown</div>
-              <div class="grp-list" id="zk-breakdown-list"></div>
-              <div class="collapse-block" id="collapse-zakat-breakdown" data-collapse-key="zakat_breakdown_overflow" data-open="0" hidden style="margin-top:6px;">
-                <button type="button" class="collapse-trigger" data-toggle-collapse="zakat_breakdown_overflow">
-                  <span id="lbl-zakat-overflow">More asset lines</span>
-                  <svg class="collapse-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-                <div class="collapse-panel">
-                  <div class="grp-list" id="zk-breakdown-overflow"></div>
-                </div>
+              <div class="card-scroll-box exp-scroll-cap" style="max-height:240px;">
+                <div class="scroll-list-pad" id="zk-breakdown-list"></div>
               </div>
             </div>
             <div class="tonal-well">
@@ -4038,7 +4267,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
                 <div class="grp-item mini-row">
                   <div class="row-left">
                     <div class="coin-cell-name" id="zk-cycle-lbl">1448 AH Cycle</div>
-                    <div class="muted-caption num" id="zk-cycle-sub">Day 0 of 354 · Below threshold</div>
+                    <div class="muted-caption num" id="zk-cycle-sub">Day 0 of 354 &middot; Below threshold</div>
                   </div>
                   <div class="row-actions">
                     <button type="button" class="dl-btn" data-dl-zakat="csv">CSV</button>
@@ -4253,7 +4482,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         <div class="card-head card-head-static">
           <div>
             <h2 class="card-title">Workspace, Backup &amp; Updates</h2>
-            <div class="card-sub">Overview layout preferences, card ordering, encrypted portable backup, and verified software updates.</div>
+            <div class="card-sub">Overview layout preferences, encrypted portable backup, and verified software updates.</div>
           </div>
           <span class="pill pos">Protected</span>
         </div>
@@ -4264,15 +4493,6 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <div class="muted-caption">Remaining cards automatically resize with zero empty gaps</div>
             </div>
             <button type="button" class="switch" id="sw-zakat-toggle" data-on="1" aria-label="Show Zakat card on Overview"></button>
-          </div>
-          <div class="grp-item mini-row">
-            <div class="row-left">
-              <div class="coin-cell-name">Overview Card Arrangement</div>
-              <div class="muted-caption">Restore the default 8-card Overview order</div>
-            </div>
-            <div class="row-actions">
-              <button type="button" class="btn btn-sm" id="btn-reset-card-order">Reset Card Order</button>
-            </div>
           </div>
           <div class="grp-item mini-row">
             <div class="row-left">
@@ -4466,50 +4686,64 @@ const COINS = COIN_META.map(([sym, name]) => ({
 }));
 
 const MONTHS = {};
-const DEFAULT_CARD_ORDER = ['portfolio', 'activity', 'holdings', 'coins', 'learning', 'trades', 'statements', 'zakat'];
+const DEFAULT_CARD_ORDER = ['portfolio', 'activity', 'holdings', 'coins', 'learning', 'statements', 'zakat'];
 
-function validateCardOrder(arr) {
-  if (!Array.isArray(arr)) return DEFAULT_CARD_ORDER.slice();
-  const seen = new Set();
-  const out = [];
-  arr.forEach(id => {
-    const s = String(id || '').trim();
-    if (DEFAULT_CARD_ORDER.includes(s) && !seen.has(s)) {
-      seen.add(s);
-      out.push(s);
-    }
-  });
-  DEFAULT_CARD_ORDER.forEach(id => {
-    if (!seen.has(id)) out.push(id);
-  });
-  return out;
+function validateCardOrder() {
+  return DEFAULT_CARD_ORDER.slice();
 }
 
-// Contiguous compact-run 12-column zero-gap row solver
-function solveCompactRunSpans(runIds) {
-  const n = runIds.length;
-  const heroPair = n >= 2 && runIds[0] === 'portfolio' && runIds[1] === 'activity';
+// Standardized 6-track zero-gap equal-height row solver across ultra / wide / medium / compact
+function solveBodyRunSpans(n, tier) {
+  if (n <= 0) return [];
+  if (tier === 'compact') return Array.from({ length: n }, () => 6);
+  if (tier === 'medium') {
+    const out = [];
+    let rem = n;
+    while (rem > 0) {
+      if (rem === 1) { out.push(6); rem -= 1; }
+      else { out.push(3, 3); rem -= 2; }
+    }
+    return out;
+  }
   switch (n) {
-    case 0: return [];
-    case 1: return [12];
-    case 2: return heroPair ? [7, 5] : [6, 6];
-    case 3: return [4, 4, 4];
-    case 4: return heroPair ? [7, 5, 6, 6] : [6, 6, 6, 6];
-    case 5: return heroPair ? [7, 5, 4, 4, 4] : [6, 6, 4, 4, 4];
-    case 6: return heroPair ? [7, 5, 6, 6, 6, 6] : [6, 6, 6, 6, 6, 6];
-    case 7: return heroPair ? [7, 5, 6, 6, 4, 4, 4] : [6, 6, 6, 6, 4, 4, 4];
-    case 8: return heroPair ? [7, 5, 6, 6, 6, 6, 6, 6] : [6, 6, 6, 6, 6, 6, 6, 6];
+    case 1: return [6];
+    case 2: return [3, 3];
+    case 3: return [2, 2, 2];
+    case 4: return [3, 3, 3, 3];
+    case 5: return [2, 2, 2, 3, 3];
+    case 6: return [2, 2, 2, 2, 2, 2];
     default: {
-      const res = [];
+      const out = [];
       let rem = n;
       while (rem > 0) {
-        if (rem === 1) { res.push(12); rem -= 1; }
-        else if (rem === 3) { res.push(4, 4, 4); rem -= 3; }
-        else { res.push(6, 6); rem -= 2; }
+        if (rem === 1) { out.push(6); rem -= 1; }
+        else if (rem === 2) { out.push(3, 3); rem -= 2; }
+        else if (rem === 4) { out.push(3, 3, 3, 3); rem -= 4; }
+        else { out.push(2, 2, 2); rem -= 3; }
       }
-      return res;
+      return out;
     }
   }
+}
+
+function computeResponsiveTiers() {
+  const stageEl = document.querySelector('.stage');
+  const vpW = Math.max(window.innerWidth || 0, stageEl ? Math.round(stageEl.getBoundingClientRect().width) : 0);
+  const w = window.innerWidth || vpW || 1280;
+  const h = window.innerHeight || 860;
+  const layoutTier = w < 780 ? 'compact' : (w < 1240 ? 'medium' : (w >= 1640 ? 'ultra' : 'wide'));
+  const heightTier = h < 620 ? 'micro' : (h < 780 ? 'short' : (h >= 980 ? 'tall' : 'normal'));
+  return { layoutTier, heightTier };
+}
+
+function updateResponsiveTiers() {
+  const root = document.documentElement;
+  const { layoutTier, heightTier } = computeResponsiveTiers();
+  const prevL = root.getAttribute('data-layout-tier');
+  const prevH = root.getAttribute('data-height-tier');
+  if (prevL !== layoutTier) root.setAttribute('data-layout-tier', layoutTier);
+  if (prevH !== heightTier) root.setAttribute('data-height-tier', heightTier);
+  return (prevL !== layoutTier) || (prevH !== heightTier);
 }
 
 const boot = window.__SBTA_BOOT__ || { saved: {}, q: new URLSearchParams(), themeChoice: 'dark', zakatEnabled: true };
@@ -4566,12 +4800,15 @@ const state = {
     macroUpdates: 0
   },
   equityUsd: 0,
+  lastRenderedEquityUsd: null,
   netCapitalUsd: 0,
   tradingProfitUsd: 0,
   cashUsd: 0,
   driftUsd: 0,
   purificationUsd: 0,
   elapsedLunarDays: 0,
+  actCompactTab: 'feed',
+  htTab: 'auto',
   holdings: [],
   equityCurve: [],
   learningHistory: null,
@@ -5353,7 +5590,6 @@ function buildPrefsPayload() {
   // Never include `paused` in preference payloads: engine pause state is owned exclusively by `/api/engine/toggle`.
   return {
     user_name: state.userName,
-    card_order: state.cardOrder,
     collapsed_groups: state.collapsedGroups,
     view: state.view,
     themeMode: state.themeMode,
@@ -5736,17 +5972,15 @@ function closeNotifCenter() {
   }
 }
 
-// ── In-Place 12-Column Zero-Gap Card Order & Sibling Adaptation ──
+// ── Standardized 6-Track Equal-Height Zero-Gap Layout Solver ──
 function visibleCardOrder() {
-  state.cardOrder = validateCardOrder(state.cardOrder);
-  return state.cardOrder.filter(id => id !== 'zakat' || state.zakatEnabled);
+  return DEFAULT_CARD_ORDER.filter(id => id !== 'zakat' || state.zakatEnabled);
 }
 
 function syncGridDomOrder() {
   const grid = document.getElementById('bento-grid');
   if (!grid) return;
-  state.cardOrder = validateCardOrder(state.cardOrder);
-  state.cardOrder.forEach((id, idx) => {
+  DEFAULT_CARD_ORDER.forEach((id, idx) => {
     const el = document.getElementById('card-' + id);
     if (el && grid.children[idx] !== el) {
       grid.insertBefore(el, grid.children[idx] || null);
@@ -5755,6 +5989,7 @@ function syncGridDomOrder() {
 }
 
 function applySmartGridLayout() {
+  updateResponsiveTiers();
   syncGridDomOrder();
   const zakatEl = document.getElementById('card-zakat');
   if (zakatEl) {
@@ -5768,98 +6003,50 @@ function applySmartGridLayout() {
     state.expandedList = state.expandedList.filter(id => id !== 'zakat');
   }
 
+  const tier = document.documentElement.getAttribute('data-layout-tier') || 'wide';
   const visible = visibleCardOrder();
   const expanded = new Set(state.expandedList.filter(id => visible.includes(id)));
 
-  // Reset any previous pair-row pins
-  visible.forEach(id => {
-    const el = document.getElementById('card-' + id);
-    if (el) {
-      el.removeAttribute('data-pair-row');
-      el.removeAttribute('data-pair-slot');
-    }
-  });
-
-  // Special in-place protection: when Portfolio is expanded at slot 1 (e.g. ['activity', 'portfolio', 'holdings', ...]),
-  // keep Activity & Holdings paired neatly as compact span-6 siblings in row 1 while Portfolio expands full-width in row 2
-  // without stretching Activity to span 12 above Portfolio.
-  if (expanded.size === 1 && expanded.has('portfolio') && visible.indexOf('portfolio') === 1 && visible.length >= 3) {
-    const firstId = visible[0];
-    const thirdId = visible[2];
-    const firstEl = document.getElementById('card-' + firstId);
-    const pfEl = document.getElementById('card-portfolio');
-    const thirdEl = document.getElementById('card-' + thirdId);
-    if (firstEl) {
-      firstEl.setAttribute('data-expanded', '0');
-      firstEl.setAttribute('data-col-span', '6');
-      firstEl.setAttribute('data-tablet-full', '0');
-      firstEl.setAttribute('data-pair-row', '1');
-      firstEl.setAttribute('data-pair-slot', 'left');
-    }
-    if (pfEl) {
-      pfEl.setAttribute('data-expanded', '1');
-      pfEl.setAttribute('data-col-span', '12');
-      pfEl.setAttribute('data-tablet-full', '1');
-      pfEl.setAttribute('data-pair-row', '2');
-    }
-    if (thirdEl) {
-      thirdEl.setAttribute('data-expanded', '0');
-      thirdEl.setAttribute('data-col-span', '6');
-      thirdEl.setAttribute('data-tablet-full', '0');
-      thirdEl.setAttribute('data-pair-row', '1');
-      thirdEl.setAttribute('data-pair-slot', 'right');
-    }
-    const rest = visible.slice(3);
-    const spans = solveCompactRunSpans(rest);
-    const isOdd = (rest.length % 2) === 1;
-    rest.forEach((cid, idx) => {
-      const el = document.getElementById('card-' + cid);
-      if (!el) return;
-      el.setAttribute('data-expanded', '0');
-      el.setAttribute('data-col-span', String(spans[idx] || 6));
-      el.setAttribute('data-tablet-full', (isOdd && idx === 0) ? '1' : '0');
-    });
-    renderPfFull(state.pfTf);
-    return;
+  // Portfolio hero is always full-width (span 6)
+  const pfEl = document.getElementById('card-portfolio');
+  if (pfEl) {
+    pfEl.setAttribute('data-expanded', expanded.has('portfolio') ? '1' : '0');
+    pfEl.setAttribute('data-span', '6');
   }
 
-  // Partition visible cards in their EXACT in-place order into expanded cards (span 12)
-  // and contiguous runs of compact sibling cards before, between, and after expanded cards.
+  // Remaining body cards partition around any expanded cards with zero-gap equal-height rows
+  const bodyIds = visible.filter(id => id !== 'portfolio');
   let run = [];
-  const flushCompactRun = () => {
+  const flushRun = () => {
     if (!run.length) return;
-    const spans = solveCompactRunSpans(run);
-    const isOdd = (run.length % 2) === 1;
+    const spans = solveBodyRunSpans(run.length, tier);
     run.forEach((cid, idx) => {
       const el = document.getElementById('card-' + cid);
       if (!el) return;
       el.setAttribute('data-expanded', '0');
-      el.setAttribute('data-col-span', String(spans[idx] || 6));
-      el.setAttribute('data-tablet-full', (isOdd && idx === 0) ? '1' : '0');
+      el.setAttribute('data-span', String(spans[idx] || 2));
     });
     run = [];
   };
 
-  visible.forEach(id => {
+  bodyIds.forEach(id => {
     if (expanded.has(id)) {
-      flushCompactRun();
+      flushRun();
       const el = document.getElementById('card-' + id);
       if (el) {
         el.setAttribute('data-expanded', '1');
-        el.setAttribute('data-col-span', '12');
-        el.setAttribute('data-tablet-full', '1');
+        el.setAttribute('data-span', '6');
       }
     } else {
       run.push(id);
     }
   });
-  flushCompactRun();
+  flushRun();
 
   if (expanded.has('portfolio')) renderPfFull(state.pfTf);
   if (expanded.has('holdings')) renderHoldingsExpanded();
   if (expanded.has('coins')) renderDeepCard('expand-coins', state.activeCoin, COINS.map(c => c.sym), 'coin');
   if (expanded.has('learning')) renderLearnFull();
-  if (expanded.has('trades')) renderTradesExpanded();
   if (expanded.has('statements')) renderStatementsExpanded();
   if (expanded.has('zakat') && state.zakatEnabled) renderZakatExpanded();
 }
@@ -6119,6 +6306,17 @@ function fmtShortDate(tsMs) {
   return `${d.getDate()} ${mon}`;
 }
 
+function fmtRelTime(tsMs) {
+  const ms = Number(tsMs || 0);
+  if (!Number.isFinite(ms) || ms <= 0) return 'recent';
+  const diffS = Math.max(0, Math.floor((Date.now() + (state.serverTimeOffsetMs || 0) - ms) / 1000));
+  if (diffS < 60) return 'just now';
+  if (diffS < 3600) return `${Math.floor(diffS / 60)}m ago`;
+  if (diffS < 86400) return `${Math.floor(diffS / 3600)}h ago`;
+  const days = Math.floor(diffS / 86400);
+  return days <= 14 ? `${days}d ago` : fmtShortDate(ms);
+}
+
 function measureChartBox(svgEl, fallbackW, targetH) {
   const rawW = svgEl ? svgEl.getBoundingClientRect().width : 0;
   const w = rawW >= 120 ? Math.round(rawW) : fallbackW;
@@ -6128,7 +6326,7 @@ function measureChartBox(svgEl, fallbackW, targetH) {
 function buildEquityPoints(count, tf) {
   const eq = Number(state.equityUsd || 0);
   const nc = Number(state.netCapitalUsd || 0);
-  // 1. Prefer real timestamped backend equityCurve snapshots
+  // 1. Prefer real timestamped backend equityCurve snapshots + live current equity point
   if (Array.isArray(state.equityCurve) && state.equityCurve.length >= 2) {
     let raw = state.equityCurve
       .map(pt => ({
@@ -6136,6 +6334,13 @@ function buildEquityPoints(count, tf) {
         val: Number(pt.equityUsd ?? pt.equity_usd ?? 0)
       }))
       .filter(pt => Number.isFinite(pt.val));
+    if (eq > 0 && raw.length >= 1) {
+      const last = raw[raw.length - 1];
+      const nowLive = Date.now() + (state.serverTimeOffsetMs || 0);
+      if (Math.abs(last.val - eq) >= 0.005) {
+        raw.push({ tsMs: nowLive, val: eq, isLive: true });
+      }
+    }
     if (tf && tf !== 'ALL' && raw.length >= 2) {
       const spanMap = { '1D': 86400e3, '1W': 7 * 86400e3, '1M': 30 * 86400e3, '3M': 90 * 86400e3 };
       const maxTs = raw[raw.length - 1].tsMs;
@@ -6149,7 +6354,7 @@ function buildEquityPoints(count, tf) {
       return {
         isReal: true,
         vals: raw.map(pt => pt.val),
-        labels: raw.map((pt, i) => pt.tsMs > 0 ? fmtShortDate(pt.tsMs) : `Pt ${i + 1}`)
+        labels: raw.map((pt, i) => pt.isLive ? 'Live' : (pt.tsMs > 0 ? fmtShortDate(pt.tsMs) : `Pt ${i + 1}`))
       };
     }
   }
@@ -6196,6 +6401,12 @@ function renderPfVisuals() {
     const whole = Math.floor(abs).toLocaleString('en-US');
     const cents = Math.round((abs - Math.floor(abs)) * 100).toString().padStart(2, '0');
     heroVal.innerHTML = `${neg}<span class="sub">$</span>${whole}<span class="sub">.${cents}</span>`;
+    if (state.lastRenderedEquityUsd !== null && Math.abs(eq - state.lastRenderedEquityUsd) >= 0.005) {
+      heroVal.classList.remove('flash-pos', 'flash-neg');
+      void heroVal.offsetWidth;
+      heroVal.classList.add(eq >= state.lastRenderedEquityUsd ? 'flash-pos' : 'flash-neg');
+    }
+    state.lastRenderedEquityUsd = eq;
   }
 
   const retPill = document.getElementById('pf-return-pill');
@@ -6209,7 +6420,10 @@ function renderPfVisuals() {
     }
   }
 
-  const holdingsVal = state.holdings.reduce((s, h) => s + Number(h.valueUsd || 0), 0);
+  const holds = Array.isArray(state.holdings)
+    ? state.holdings.filter(h => (Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) && APPROVED_SET.has(h.sym))
+    : [];
+  const holdingsVal = holds.reduce((s, h) => s + Number(h.valueUsd ?? h.value_usd ?? 0), 0);
   const totalCash = Number.isFinite(state.cashUsd) && state.cashUsd >= 0
     ? (state.cashUsd > 0 || eq <= 0 ? state.cashUsd : Math.max(0, eq - holdingsVal))
     : Math.max(0, eq - holdingsVal);
@@ -6217,11 +6431,12 @@ function renderPfVisuals() {
   const cashEl = document.getElementById('pf-cash-val');
   if (cashEl) cashEl.textContent = fmtMoney(totalCash);
 
+  const invEl = document.getElementById('pf-invested-val');
+  if (invEl) invEl.textContent = fmtMoney(holdingsVal);
+
   const profEl = document.getElementById('pf-profit-val');
   if (profEl) {
-    profEl.textContent = nc > 0 && Math.abs(tp) >= 0.005
-      ? `${fmtSignedMoney(tp)} (${fmtSignedPct(retPct)})`
-      : fmtSignedMoney(tp);
+    profEl.textContent = fmtSignedMoney(tp);
     profEl.className = 'kpi-v num blur-sensitive' + (tp > 0.005 ? ' pos' : (tp < -0.005 ? ' neg' : ''));
   }
 
@@ -6234,6 +6449,49 @@ function renderPfVisuals() {
     chartPctEl.style.color = retPct > 0.005 ? 'var(--pos)' : (retPct < -0.005 ? 'var(--neg)' : 'var(--ink-3)');
   }
 
+  const dedupedFills = dedupeFillsList(state.recentFills);
+  const v2Fills = dedupedFills.filter(f => f.isCurrentSession);
+  const latestFill = v2Fills[0] || dedupedFills[0] || null;
+
+  const syncPill = document.getElementById('pf-sync-pill');
+  if (syncPill) {
+    if (!state.apiKeyConnected && eq <= 0) {
+      syncPill.textContent = 'Not connected';
+      syncPill.className = 'pill num';
+    } else if (v2Fills.length > 0) {
+      syncPill.textContent = `Live \u00b7 ${v2Fills.length} ${v2Fills.length === 1 ? 'fill' : 'fills'}`;
+      syncPill.className = 'pill info num';
+    } else {
+      syncPill.textContent = 'Live Sync';
+      syncPill.className = 'pill info num';
+    }
+  }
+
+  const allocSumEl = document.getElementById('pf-alloc-summary');
+  if (allocSumEl) {
+    allocSumEl.textContent = holds.length > 0
+      ? `${holds.length} active ${holds.length === 1 ? 'position' : 'positions'}`
+      : '100% Spot cash';
+  }
+
+  const lastTradeCopy = document.getElementById('pf-last-trade-copy');
+  const lastTradePill = document.getElementById('pf-last-trade-pill');
+  if (lastTradeCopy && lastTradePill) {
+    if (latestFill) {
+      const isBuy = latestFill.side === 'BUY';
+      const rel = latestFill.tsMs > 0 ? fmtRelTime(latestFill.tsMs) : 'recent';
+      lastTradeCopy.innerHTML = `Last fill: <strong>${isBuy ? 'Bought' : 'Sold'} ${escHtml(latestFill.sym)}</strong> <span class="num blur-sensitive">${escHtml(fmtMoney(latestFill.usd))}</span> &middot; ${escHtml(rel)}`;
+      lastTradePill.textContent = fmtPrice(latestFill.price);
+      lastTradePill.className = `pill ${isBuy ? 'pos' : 'warn'} num`;
+    } else {
+      lastTradeCopy.textContent = state.apiKeyConnected
+        ? 'Monitoring 9 Halal pairs \u00b7 balances sync live on every trade'
+        : 'Connect Binance API key in Settings to begin live balance sync';
+      lastTradePill.textContent = state.paused ? 'Paused' : 'Live';
+      lastTradePill.className = 'pill num ' + (state.paused ? '' : 'pos');
+    }
+  }
+
   let coinsPct = 0, readyPct = 0, resPct = 0;
   let reservedUsd = 0, readyUsd = 0;
   if (eq > 0) {
@@ -6244,21 +6502,25 @@ function renderPfVisuals() {
     resPct = Math.max(0, Math.min(100 - coinsPct, (reservedUsd / eq) * 100));
     readyPct = Math.max(0, 100 - coinsPct - resPct);
   }
-  const setRing = (segId, arcId, pctId, valId, pct, usd) => {
+  const fmtAllocCompact = v => v >= 1000 ? ('$' + (v / 1000).toFixed(1) + 'k') : fmtMoney(v);
+  const setRing = (segId, pctId, valId, pct, usd) => {
     const seg = document.getElementById(segId);
-    const arc = document.getElementById(arcId);
     const pl = document.getElementById(pctId);
     const vl = document.getElementById(valId);
     if (seg) seg.style.width = pct.toFixed(1) + '%';
-    if (arc) arc.setAttribute('stroke-dashoffset', (88 * (1 - pct / 100)).toFixed(1));
     if (pl) pl.textContent = Math.round(pct) + '%';
-    if (vl) vl.textContent = fmtMoney(usd);
+    if (vl) vl.textContent = fmtAllocCompact(usd);
   };
-  setRing('alloc-seg-coins', 'ring-coins-arc', 'ring-coins-pct', 'alloc-coins-val', coinsPct, holdingsVal);
-  setRing('alloc-seg-ready', 'ring-ready-arc', 'ring-ready-pct', 'alloc-ready-val', readyPct, readyUsd);
-  setRing('alloc-seg-reserve', 'ring-res-arc', 'ring-res-pct', 'alloc-res-val', resPct, reservedUsd);
+  setRing('alloc-seg-coins', 'ring-coins-pct', 'alloc-coins-val', coinsPct, holdingsVal);
+  setRing('alloc-seg-ready', 'ring-ready-pct', 'alloc-ready-val', readyPct, readyUsd);
+  setRing('alloc-seg-reserve', 'ring-res-pct', 'alloc-res-val', resPct, reservedUsd);
 
-  // Recent P&L bars: only render real months present (no phantom grey dashes when < 3 months!)
+  // Sync collapsed mini timeframe chips with active timeframe state
+  document.querySelectorAll('#pf-mini-tf-group .conn-btn').forEach(b => {
+    b.dataset.on = b.dataset.tf === state.pfTf ? '1' : '0';
+  });
+
+  // Recent P&L bars: only render real months present
   const mKeys = Object.keys(MONTHS).sort().slice(-7);
   const barsSvg = document.getElementById('pf-7d-bars');
   if (barsSvg) {
@@ -6272,29 +6534,31 @@ function renderPfVisuals() {
     const totalW = count * slotW;
     const startX = Math.max(6, (BW - totalW) / 2);
     const barW = Math.min(28, Math.max(14, slotW - 10));
-    const baseLine = count < 3 ? 21 : 23;
-    const maxH = count < 3 ? 16 : 19;
-    barsSvg.setAttribute('viewBox', `0 0 ${BW} 34`);
+    const baseLine = 13;
+    const maxH = 10;
+    barsSvg.setAttribute('viewBox', `0 0 ${BW} 36`);
     barsSvg.innerHTML = `<line x1="0" y1="${baseLine}" x2="${BW}" y2="${baseLine}" stroke="var(--outline-strong)" stroke-opacity="0.5"/>` +
       realBars.map((b, i) => {
         const x = startX + i * slotW + (slotW - barW) / 2;
         const h = Math.abs(b.val) < 0.005 ? 3 : Math.max(4, (Math.abs(b.val) / maxBar) * maxH);
         const y = b.val >= 0 ? baseLine - h : baseLine;
         const fill = Math.abs(b.val) < 0.005 ? 'var(--outline-strong)' : (b.val > 0 ? 'var(--ch-pos)' : 'var(--ch-neg)');
-        const lbl = count < 3 ? `<text x="${(x + barW / 2).toFixed(1)}" y="33" text-anchor="middle" fill="var(--ink-3)" font-size="9">${escHtml(b.label)}</text>` : '';
-        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${fill}" opacity="${i === count - 1 ? '1' : '0.82'}"/>${lbl}`;
+        const lbl = count <= 4 ? `<text x="${(x + barW / 2).toFixed(1)}" y="34" text-anchor="middle" fill="var(--ink-3)" font-size="9">${escHtml(b.label)}</text>` : '';
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3.5" fill="${fill}" opacity="${i === count - 1 ? '1' : '0.84'}"/>${lbl}`;
       }).join('');
   }
 
-  // Real Equity Curve mini chart with measured 1:1 viewBox, min/max & start/end labels
+  // Real Equity Curve mini chart with measured 1:1 viewBox & active timeframe
   const miniSvg = document.getElementById('pf-mini-svg');
   if (miniSvg) {
-    const eqSeries = buildEquityPoints(8);
+    const eqSeries = buildEquityPoints(12, state.pfTf);
     const p = eqSeries.vals;
     const labels = eqSeries.labels;
-    const { w: W, h: H } = measureChartBox(miniSvg, 262, 108);
+    const hTier = document.documentElement.getAttribute('data-height-tier') || 'normal';
+    const targetH = hTier === 'micro' ? 76 : (hTier === 'short' ? 92 : 108);
+    const { w: W, h: H } = measureChartBox(miniSvg, 290, targetH);
     miniSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const pL = eqSeries.isReal ? 40 : 6, pR = 6, pT = 10, pB = 18;
+    const pL = eqSeries.isReal ? 42 : 6, pR = 8, pT = 10, pB = 18;
     const minP = Math.min(...p), maxP = Math.max(...p);
     const flat = Math.abs(maxP - minP) < 1e-6;
     const sx = i => pL + (i / Math.max(1, p.length - 1)) * (W - pL - pR);
@@ -6345,11 +6609,11 @@ function renderPfFull(tf) {
   if (expBtc) expBtc.textContent = 'BTC ' + fmtSignedPct(btcChg);
 
   const mList = Object.values(MONTHS);
-  const grossSum = mList.length ? mList.reduce((s, m) => s + Number(m.gross || 0), 0) : Math.max(0, tp);
   const feesSum = mList.length ? mList.reduce((s, m) => s + Number(m.fees || 0), 0) : 0;
+  const grossSum = tp - feesSum;
 
   const gEl = document.getElementById('pf-exp-gross');
-  if (gEl) { gEl.textContent = fmtSignedMoney(grossSum); gEl.style.color = grossSum > 0.005 ? 'var(--pos)' : 'var(--ink-1)'; }
+  if (gEl) { gEl.textContent = fmtSignedMoney(grossSum); gEl.style.color = grossSum > 0.005 ? 'var(--pos)' : (grossSum < -0.005 ? 'var(--neg)' : 'var(--ink-1)'); }
   const fEl = document.getElementById('pf-exp-fees');
   if (fEl) fEl.textContent = fmtSignedMoney(feesSum);
   const pEl = document.getElementById('pf-exp-pure');
@@ -6421,13 +6685,16 @@ function renderPfFull(tf) {
   const expBars = document.getElementById('pf-exp-bars');
   if (expBars) {
     const stepW = Math.floor(330 / Math.max(1, bars.length));
-    expBars.innerHTML = bars.map((d, i) => {
-      const h = Math.abs(d[1]) < 0.005 ? 4 : Math.max(6, (Math.abs(d[1]) / maxB) * 44);
-      const y = d[1] >= 0 ? 56 - h : 56;
-      const x = 18 + i * stepW;
-      const fill = Math.abs(d[1]) < 0.005 ? 'var(--outline-strong)' : (d[1] > 0 ? 'var(--ch-pos)' : 'var(--ch-neg)');
-      return `<rect x="${x}" y="${y.toFixed(1)}" width="34" height="${h.toFixed(1)}" rx="7" fill="${fill}"/><text x="${x + 17}" y="76" text-anchor="middle" fill="var(--ink-3)" font-size="10.2">${escHtml(d[0])}</text>`;
-    }).join('') + `<line x1="0" y1="56" x2="360" y2="56" stroke="var(--outline-strong)"/>`;
+    const baseLine = 38;
+    const maxH = 26;
+    expBars.innerHTML = `<line x1="0" y1="${baseLine}" x2="360" y2="${baseLine}" stroke="var(--outline-strong)" stroke-opacity="0.6"/>` +
+      bars.map((d, i) => {
+        const h = Math.abs(d[1]) < 0.005 ? 4 : Math.max(6, (Math.abs(d[1]) / maxB) * maxH);
+        const y = d[1] >= 0 ? baseLine - h : baseLine;
+        const x = 18 + i * stepW;
+        const fill = Math.abs(d[1]) < 0.005 ? 'var(--outline-strong)' : (d[1] > 0 ? 'var(--ch-pos)' : 'var(--ch-neg)');
+        return `<rect x="${x}" y="${y.toFixed(1)}" width="34" height="${h.toFixed(1)}" rx="6" fill="${fill}"/><text x="${x + 17}" y="80" text-anchor="middle" fill="var(--ink-3)" font-size="10">${escHtml(d[0])}</text>`;
+      }).join('');
   }
 }
 
@@ -6540,7 +6807,7 @@ function renderActivityCard() {
     }
   }
 
-  // (a) Watching Specifically: All 9 approved Halal coins with authentic PNG, readiness %, and HOLD/BUY/SELL verdict chip
+  // (a) Watching Specifically: All 9 approved Halal coins in bounded scrollable table (zero dropdown!)
   const watchedList = effDc.coinDecisions;
   const watchSumEl = document.getElementById('lc-watching-summary');
   if (watchSumEl) {
@@ -6549,27 +6816,49 @@ function renderActivityCard() {
       : `9 / 9 analyzed`;
   }
 
-  const renderWatchChip = (el, item) => {
-    const sym = item.symbol;
-    const px = Number(item.price || 0);
-    const rdy = Math.round(Number(item.readinessPct || 0));
-    const v = item.decision || 'HOLD';
-    el.className = 'watch-coin-chip num';
-    el.setAttribute('data-coin-verdict', v);
-    el.innerHTML = `<img src="${ICONS[sym] || ''}" alt="${escHtml(sym)}"><strong>${escHtml(sym)}</strong><span>${px > 0 ? fmtPrice(px) : 'Sync'}</span><span class="muted-caption">${rdy}%</span><span class="verdict-tag" data-verdict="${escHtml(v)}">${escHtml(v)}</span>`;
-  };
+  // Integrated Protection Telemetry (Moved cleanly into Live Activity & Protection)
+  const activeHolds = Array.isArray(state.holdings)
+    ? state.holdings.filter(h => (Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) && APPROVED_SET.has(h.sym))
+    : [];
+  const totalHoldVal = activeHolds.reduce((s, h) => s + Number(h.valueUsd ?? h.value_usd ?? 0), 0);
+  const freeCashPct = state.equityUsd > 0 ? Math.max(0, Math.min(100, ((state.equityUsd - totalHoldVal) / state.equityUsd) * 100)) : 0;
+  const arcCap = document.getElementById('tr-arc-cap');
+  if (arcCap) arcCap.textContent = (state.calibration.perCoinCapPct || 12) + '%';
+  const arcCash = document.getElementById('tr-arc-cash');
+  if (arcCash) arcCash.textContent = freeCashPct.toFixed(0) + '%';
+  const arcFloors = document.getElementById('tr-arc-floors');
+  if (arcFloors) arcFloors.textContent = activeHolds.length ? `${activeHolds.length} / ${activeHolds.length} armed` : '0 / 0';
 
-  const primaryWatched = watchedList.slice(0, 4);
-  const overflowWatched = watchedList.slice(4);
-  reconcileKeyedChildren(document.getElementById('lc-watching-primary'), primaryWatched, w => w.symbol, 'span', renderWatchChip);
-
-  const watchCollapse = document.getElementById('collapse-watching-coins');
-  const watchOverflowLbl = document.getElementById('lbl-watching-overflow');
-  if (watchCollapse) {
-    watchCollapse.hidden = overflowWatched.length === 0;
-    if (watchOverflowLbl) watchOverflowLbl.textContent = `All 9 Halal pairs (+${overflowWatched.length} more)`;
-    reconcileKeyedChildren(document.getElementById('lc-watching-overflow'), overflowWatched, w => w.symbol, 'span', renderWatchChip);
+  const watchTbody = document.getElementById('lc-watching-tbody');
+  if (watchTbody) {
+    reconcileKeyedChildren(watchTbody, watchedList, w => w.symbol, 'tr', (tr, item) => {
+      const sym = item.symbol;
+      const px = Number(item.price || 0);
+      const rdy = Math.round(Number(item.readinessPct || 0));
+      const v = item.decision || 'HOLD';
+      tr.className = 'c-row';
+      tr.innerHTML = `
+        <td><div class="coin-cell-wrap"><img class="coin-ic-sm" src="${ICONS[sym] || ''}" alt="${escHtml(sym)}"><strong>${escHtml(sym)}</strong></div></td>
+        <td class="r num">${px > 0 ? fmtPrice(px) : 'Sync'}</td>
+        <td class="r num muted-caption">${rdy}%</td>
+        <td class="r"><span class="verdict-tag" data-verdict="${escHtml(v)}">${escHtml(v)}</span></td>`;
+      tr.onclick = e => {
+        e.stopPropagation();
+        state.activeCoin = sym;
+        toggleCard('coins', true);
+      };
+    });
   }
+
+  // Sync Live Feed / 9 Streams tab visibility
+  const actTab = state.actCompactTab === 'streams' ? 'streams' : 'feed';
+  document.querySelectorAll('#act-compact-tabs .conn-btn').forEach(b => {
+    b.dataset.on = b.dataset.actTab === actTab ? '1' : '0';
+  });
+  const feedPane = document.getElementById('act-compact-feed-pane');
+  const streamsPane = document.getElementById('act-compact-streams-pane');
+  if (feedPane) feedPane.hidden = actTab !== 'feed';
+  if (streamsPane) streamsPane.hidden = actTab !== 'streams';
 
   // (c) 10-Minute Situational Decision & 3 Live Situational Checks
   renderLiveCountdownOnly();
@@ -6578,19 +6867,6 @@ function renderActivityCard() {
     decPill.setAttribute('data-verdict', effDc.portfolioDecision);
     decPill.textContent = `10m \u00b7 ${effDc.portfolioDecision}`;
   }
-  if (whenEl) {
-    whenEl.textContent = effDc.currentSituationSummary;
-  }
-
-  const oldHistEl = document.getElementById('lc-old-history-summary');
-  if (oldHistEl) oldHistEl.textContent = effDc.oldHistorySummary;
-  const oldHistBadge = document.getElementById('lc-old-history-badge');
-  if (oldHistBadge) oldHistBadge.textContent = `30d / 90d \u00b7 ${effDc.liveCount}/9`;
-
-  const fullMktEl = document.getElementById('lc-full-market-summary');
-  if (fullMktEl) fullMktEl.textContent = effDc.fullMarketSummary;
-  const fullMktBadge = document.getElementById('lc-full-market-badge');
-  if (fullMktBadge) fullMktBadge.textContent = `${effDc.upCount}/9 up \u00b7 PAXG`;
 
   const tallyParts = [];
   if (effDc.buyCount > 0) tallyParts.push(`${effDc.buyCount} BUY`);
@@ -6615,9 +6891,7 @@ function renderActivityCard() {
       <div class="coin-verdict-notes"><strong>Why ${escHtml(v)}:</strong> ${escHtml(item.reason)} \u00b7 <strong>30d/90d:</strong> ${escHtml(item.oldHistoryNote)} \u00b7 <strong>Market:</strong> ${escHtml(item.marketFlowNote)}</div>`;
   };
 
-  reconcileKeyedChildren(document.getElementById('lc-coin-decisions-list'), watchedList, x => x.symbol, 'div', patchCoinDecisionRow);
-
-  // Expanded Live Activity 3-column situational panels + 9-coin scorecard
+  // Expanded Live Activity 3-column situational panels + scrollable 9-coin scorecard
   const expOld = document.getElementById('exp-act-old-history');
   if (expOld) expOld.textContent = effDc.oldHistorySummary;
   const expMkt = document.getElementById('exp-act-full-market');
@@ -6629,23 +6903,10 @@ function renderActivityCard() {
     expDecPill.setAttribute('data-verdict', effDc.portfolioDecision);
     expDecPill.textContent = `10m \u00b7 ${effDc.portfolioDecision}`;
   }
-  const lblExpScore = document.getElementById('lbl-exp-scorecard');
-  if (lblExpScore) lblExpScore.textContent = `All 9 Halal coin situational verdicts & notes (${tallyStr})`;
   reconcileKeyedChildren(document.getElementById('exp-coin-decisions-list'), watchedList, x => x.symbol, 'div', patchCoinDecisionRow);
 
-  if (strip) {
-    const chips = Array.isArray(state.activityChips) && state.activityChips.length
-      ? state.activityChips
-      : ['1x Halal Spot', `10m ${effDc.portfolioDecision}`, `Reserve ${state.calibration.reservePct || 20}%`, `Cap ${state.calibration.perCoinCapPct || 12}%`];
-    strip.innerHTML = chips.map((ch, idx) => `<span class="drv-chip${idx === 0 && state.apiKeyConnected ? ' pos' : ''}">${escHtml(ch)}</span>`).join('');
-  }
-  if (gaugePill) {
-    gaugePill.textContent = state.apiKeyConnected ? (state.paused ? 'Paused' : 'Armed') : 'Standby';
-    gaugePill.className = 'pill num ' + (state.apiKeyConnected ? (state.paused ? 'warn' : 'pos') : '');
-  }
-
-  // Timeline events (strictly per-activity SVG icons; zero Bitcoin fallback!)
-  let events = Array.isArray(state.activityEvents) ? state.activityEvents.slice(0, 24) : [];
+  // Timeline events (strictly per-activity SVG icons; rendered inside bounded scrollable container)
+  let events = Array.isArray(state.activityEvents) ? state.activityEvents.slice(0, 32) : [];
   if (!events.length && COINS.some(c => c.price > 0)) {
     events = [
       {
@@ -6668,7 +6929,7 @@ function renderActivityCard() {
         signal: `${effDc.liveCount}/9 pairs`,
         status: 'Verified'
       },
-      ...watchedList.filter(c => c.price > 0).slice(0, 3).map(c => {
+      ...watchedList.filter(c => c.price > 0).slice(0, 5).map(c => {
         const isHeld = c.subStatus.toLowerCase().includes('held');
         return {
           id: 'coin_' + c.symbol,
@@ -6687,10 +6948,6 @@ function renderActivityCard() {
   setCardDensity('activity', Math.max(2, events.length));
 
   const feedEl = document.getElementById('activity-feed-list');
-  const feedOverflowWrap = document.getElementById('collapse-activity-feed');
-  const feedOverflowList = document.getElementById('activity-feed-overflow');
-  const feedOverflowLbl = document.getElementById('lbl-activity-overflow');
-
   const patchFeedRow = (el, ev) => {
     const k = normalizeActivityKind(ev.activity_kind || ev.activityKind || ev.kind, ev.title);
     const fSym = resolveFocusCoin(ev);
@@ -6710,26 +6967,15 @@ function renderActivityCard() {
 
   if (feedEl) {
     if (!events.length) {
-      feedEl.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">No activity events yet</div><div class="empty-box-sub">Connect your Binance API key under Account to sync Spot balances and begin calibration.</div></div></div>`;
-      if (feedOverflowWrap) feedOverflowWrap.hidden = true;
+      feedEl.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">No activity events yet</div><div class="empty-box-sub">Connect your Binance API key under Settings to sync Spot balances and begin calibration.</div></div></div>`;
     } else {
       const stale = feedEl.querySelector('[data-rkey="__empty__"]');
       if (stale) stale.remove();
-      const topEvents = events.slice(0, 2);
-      const restEvents = events.slice(2, 10);
-      reconcileKeyedChildren(feedEl, topEvents, (e, i) => e.id || `${e.tsMs || e.ts_ms || i}_${e.title || i}`, 'div', patchFeedRow);
-      if (feedOverflowWrap && feedOverflowList) {
-        feedOverflowWrap.hidden = restEvents.length === 0;
-        if (feedOverflowLbl) feedOverflowLbl.textContent = `Earlier activity entries (${restEvents.length})`;
-        reconcileKeyedChildren(feedOverflowList, restEvents, (e, i) => e.id || `ov_${e.tsMs || e.ts_ms || i}_${e.title || i}`, 'div', patchFeedRow);
-      }
+      reconcileKeyedChildren(feedEl, events.slice(0, 20), (e, i) => e.id || `${e.tsMs || e.ts_ms || i}_${e.title || i}`, 'div', patchFeedRow);
     }
   }
 
   const tbody = document.getElementById('act-tbody');
-  const tbodyOvWrap = document.getElementById('collapse-act-table');
-  const tbodyOv = document.getElementById('act-tbody-overflow');
-  const tbodyOvLbl = document.getElementById('lbl-act-table-overflow');
   if (tbody) {
     const matchFilter = ev => {
       if (state.actFilter === 'all') return true;
@@ -6758,135 +7004,177 @@ function renderActivityCard() {
 
     if (!filtered.length) {
       tbody.innerHTML = `<tr data-rkey="__empty__"><td class="span-full" colspan="6" data-label="Status">No matching activity events recorded yet.</td></tr>`;
-      if (tbodyOvWrap) tbodyOvWrap.hidden = true;
     } else {
       const stale = tbody.querySelector('[data-rkey="__empty__"]');
       if (stale) stale.remove();
-      const topRows = filtered.slice(0, 6);
-      const extraRows = filtered.slice(6);
-      reconcileKeyedChildren(tbody, topRows, (e, i) => e.id || `tr_${e.tsMs || i}_${e.title || i}`, 'tr', patchTableRow);
-      if (tbodyOvWrap && tbodyOv) {
-        tbodyOvWrap.hidden = extraRows.length === 0;
-        if (tbodyOvLbl) tbodyOvLbl.textContent = `Older timeline entries (${extraRows.length})`;
-        reconcileKeyedChildren(tbodyOv, extraRows, (e, i) => e.id || `trov_${e.tsMs || i}_${e.title || i}`, 'tr', patchTableRow);
-      }
+      reconcileKeyedChildren(tbody, filtered, (e, i) => e.id || `tr_${e.tsMs || i}_${e.title || i}`, 'tr', patchTableRow);
     }
   }
 }
 
 function renderHoldingsCard() {
   const listEl = document.getElementById('holdings-list');
-  const ovWrap = document.getElementById('collapse-holdings');
-  const ovList = document.getElementById('holdings-overflow-list');
-  const ovLbl = document.getElementById('lbl-holdings-overflow');
-  const summaryWell = document.getElementById('holdings-summary-well');
+  const tradesTbody = document.getElementById('trades-compact-tbody');
   const totPill = document.getElementById('holdings-total-pill');
   const pnlPill = document.getElementById('holdings-pnl-pill');
-  const armedPill = document.getElementById('holdings-armed-pill');
   const kpiPnl = document.getElementById('hold-kpi-pnl');
   const kpiShare = document.getElementById('hold-kpi-share');
   const kpiFloors = document.getElementById('hold-kpi-floors');
-  const kpiCap = document.getElementById('hold-kpi-cap');
+  const fillsKpi = document.getElementById('trades-top-pill');
+  const tabHoldBtn = document.getElementById('ht-tab-holdings-btn');
+  const tabTradeBtn = document.getElementById('ht-tab-trades-btn');
+  const holdPane = document.getElementById('ht-holdings-pane');
+  const tradePane = document.getElementById('ht-trades-pane');
 
   const holds = Array.isArray(state.holdings)
-    ? state.holdings.filter(h => (Number(h.qty || 0) > 0 || Number(h.valueUsd || h.value_usd || 0) > 0) && APPROVED_SET.has(h.sym))
+    ? state.holdings.filter(h => (Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) && APPROVED_SET.has(h.sym))
     : [];
-  setCardDensity('holdings', holds.length);
+  const dedupedFills = dedupeFillsList(state.recentFills);
+  const v2Fills = dedupedFills.filter(f => f.isCurrentSession);
+  const liveTrades = collectTradeRecords();
+  const monthlySummaries = collectMonthlyFillSummaries();
+  const hasRealV2 = v2Fills.length > 0;
+  const displayFills = hasRealV2 ? v2Fills : (dedupedFills.length > 0 ? dedupedFills : (liveTrades.length > 0 ? liveTrades : monthlySummaries));
+  const fillCount = hasRealV2 ? v2Fills.length : (dedupedFills.length > 0 ? dedupedFills.length : (liveTrades.length > 0 ? liveTrades.length : Object.values(MONTHS).reduce((s, m) => s + Number(m.trades || 0), 0)));
+
+  setCardDensity('holdings', Math.max(holds.length, displayFills.length));
 
   const totalVal = holds.reduce((s, h) => s + Number(h.valueUsd ?? h.value_usd ?? 0), 0);
   const totalPnl = holds.reduce((s, h) => s + Number(h.pnlUsd ?? h.pnl_usd ?? 0), 0);
 
-  if (totPill) totPill.textContent = fmtMoney(totalVal);
+  if (totPill) {
+    totPill.textContent = holds.length > 0 ? fmtMoney(totalVal) : `${fillCount} ${fillCount === 1 ? 'fill' : 'fills'}`;
+    totPill.className = 'pill num ' + (holds.length > 0 ? 'blur-sensitive info' : (fillCount > 0 ? 'pos' : ''));
+  }
   if (pnlPill) {
+    pnlPill.hidden = holds.length === 0;
     pnlPill.textContent = fmtSignedMoney(totalPnl);
     pnlPill.className = 'pill num blur-sensitive ' + (totalPnl > 0.005 ? 'pos' : (totalPnl < -0.005 ? 'neg' : ''));
   }
-  if (armedPill) {
-    armedPill.textContent = holds.length + ' active';
-    armedPill.className = holds.length ? 'pill pos' : 'pill';
-  }
   if (kpiPnl) {
     kpiPnl.textContent = fmtSignedMoney(totalPnl);
-    kpiPnl.className = 'kpi-v num blur-sensitive' + (totalPnl > 0.005 ? ' pos' : (totalPnl < -0.005 ? ' neg' : ''));
+    kpiPnl.className = 'act-prot-v num blur-sensitive' + (totalPnl > 0.005 ? ' pos' : (totalPnl < -0.005 ? ' neg' : ''));
   }
   const sharePct = state.equityUsd > 0 ? Math.min(100, (totalVal / state.equityUsd) * 100) : 0;
-  if (kpiShare) kpiShare.textContent = sharePct.toFixed(1) + '% Spot';
-  if (kpiFloors) kpiFloors.textContent = holds.length ? (holds.length + ' / ' + holds.length + ' armed') : 'Standby';
-  if (kpiCap) kpiCap.textContent = (state.calibration.perCoinCapPct || 12) + '% max';
+  if (kpiShare) kpiShare.textContent = sharePct.toFixed(1) + '%';
+  if (kpiFloors) kpiFloors.textContent = holds.length ? `${holds.length} / ${holds.length} floors` : 'All in Spot cash';
+  if (fillsKpi) fillsKpi.textContent = `${fillCount} ${fillCount === 1 ? 'fill' : 'fills'}`;
 
-  if (!listEl) return;
-  if (!holds.length) {
-    if (ovWrap) ovWrap.hidden = true;
-    if (summaryWell) summaryWell.hidden = true; // Eliminate dead space void when 0 holdings
-    const msg = state.apiKeyConnected
-      ? 'Spot wallet synced with zero open coin positions. Ready cash stays protected until an entry qualifies.'
-      : 'Connect your Binance API key to sync balances and arm protective Spot floors.';
-    const btnHtml = state.apiKeyConnected
-      ? ''
-      : `<button type="button" class="btn btn-sm btn-filled" data-goto-keys="1">Connect Key</button>`;
-    listEl.innerHTML = `<div class="empty-box"><div class="empty-box-copy"><div class="empty-box-title">No open Spot holdings</div><div class="empty-box-sub">${escHtml(msg)}</div></div>${btnHtml}</div>`;
-    listEl.querySelectorAll('[data-goto-keys]').forEach(b => b.addEventListener('click', e => {
-      e.stopPropagation();
-      jumpToExchangeKeys();
-    }));
-  } else {
-    if (summaryWell) summaryWell.hidden = false;
-    let grp = listEl.querySelector('.grp-list');
-    if (!grp) {
-      listEl.innerHTML = '<div class="grp-list"></div>';
-      grp = listEl.querySelector('.grp-list');
-    }
-    const patchHoldBtn = (btn, h) => {
-      const valUsd = Number(h.valueUsd ?? h.value_usd ?? 0);
-      const pxUsd = Number(h.priceUsd ?? h.price_usd ?? 0);
-      const pnlUsd = Number(h.pnlUsd ?? h.pnl_usd ?? 0);
-      const pnlPct = Number(h.pnlPct ?? h.pnl_pct ?? 0);
-      const coin = COINS.find(c => c.sym === h.sym) || { sym: h.sym, name: h.sym, series: [pxUsd, pxUsd], floor: fmtPrice(pxUsd * 0.97), target: fmtPrice(pxUsd * 1.04) };
-      const icon = ICONS[h.sym];
-      const allocPct = Number(h.allocPct ?? h.alloc_pct ?? (state.equityUsd > 0 ? (valUsd / state.equityUsd) * 100 : 0));
-      const sparkHtml = areaSpark(coin.series && coin.series.length >= 2 ? coin.series : [pxUsd, pxUsd], 104, 36, pnlUsd >= 0 ? 'var(--ch-info)' : 'var(--ch-neg)', 'hs_' + h.sym);
-      btn.type = 'button';
-      btn.className = 'grp-item hold-btn';
-      btn.setAttribute('data-open-holding', h.sym);
-      btn.innerHTML = `
-        <div class="hb-top">
-          <div class="coin-id">
-            <img class="coin-ic" src="${icon}" alt="${escHtml(coin.name)}">
-            <div>
-              <div class="coin-cell-name">${escHtml(coin.name)} <span class="muted-caption">${escHtml(h.sym)}</span></div>
-              <div class="num muted-body">${escHtml(fmtQty(h.qty, h.sym))} \u00b7 ${allocPct.toFixed(1)}%</div>
-            </div>
-          </div>
-          <div class="hb-right">
-            <div class="display num blur-sensitive alloc-val">${fmtMoney(valUsd)}</div>
-            <div class="num blur-sensitive" style="font-size:11.3px;font-weight:600;color:${pnlUsd >= 0 ? 'var(--pos)' : 'var(--neg)'}">${fmtSignedMoney(pnlUsd)} (${fmtSignedPct(pnlPct)})</div>
-          </div>
-        </div>
-        <div class="corridor-row">
-          <div class="corridor-main">
-            <div class="corridor-labels num">
-              <span>Floor ${escHtml(coin.floor)}</span>
-              <span>Now ${fmtPrice(pxUsd || coin.price)}</span>
-              <span>Target ${escHtml(coin.target)}</span>
-            </div>
-            <div class="corridor-track"><div class="corridor-fill" style="left:0;width:50%;"></div><div class="corridor-pin" style="left:50%;"></div></div>
-          </div>
-          <div class="corridor-spark">${sparkHtml}</div>
-        </div>`;
-      btn.onclick = e => {
+  if (tabHoldBtn) tabHoldBtn.textContent = `Holdings (${holds.length})`;
+  if (tabTradeBtn) tabTradeBtn.textContent = `Trades (${fillCount})`;
+
+  // Smart default: when zero open positions exist but fills are present, show live Trades immediately so the card is always useful!
+  const effectiveTab = state.htTab === 'auto'
+    ? (holds.length > 0 ? 'holdings' : (displayFills.length > 0 ? 'trades' : 'holdings'))
+    : state.htTab;
+
+  document.querySelectorAll('#ht-tab-group .conn-btn').forEach(b => {
+    b.dataset.on = b.dataset.htTab === effectiveTab ? '1' : '0';
+  });
+  if (holdPane) holdPane.hidden = effectiveTab !== 'holdings';
+  if (tradePane) tradePane.hidden = effectiveTab !== 'trades';
+
+  if (listEl) {
+    if (!holds.length) {
+      const msg = state.apiKeyConnected
+        ? (fillCount > 0
+            ? `Zero open coin positions right now. Switch to Trades to inspect ${fillCount} executed Spot ${fillCount === 1 ? 'fill' : 'fills'}.`
+            : 'Spot wallet synced with zero open coin positions. Ready cash stays protected until an entry qualifies.')
+        : 'Connect your Binance API key to sync balances and arm protective Spot floors.';
+      const btnHtml = state.apiKeyConnected
+        ? (fillCount > 0 ? `<button type="button" class="btn btn-sm" data-switch-ht="trades">View Trades</button>` : '')
+        : `<button type="button" class="btn btn-sm btn-filled" data-goto-keys="1">Connect Key</button>`;
+      listEl.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">No open Spot holdings</div><div class="empty-box-sub">${escHtml(msg)}</div></div>${btnHtml}</div>`;
+      listEl.querySelectorAll('[data-goto-keys]').forEach(b => b.addEventListener('click', e => {
         e.stopPropagation();
-        state.activeHolding = h.sym;
-        toggleCard('holdings', true);
+        jumpToExchangeKeys();
+      }));
+      listEl.querySelectorAll('[data-switch-ht]').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        state.htTab = b.dataset.switchHt;
+        renderHoldingsCard();
+      }));
+    } else {
+      const stale = listEl.querySelector('[data-rkey="__empty__"]');
+      if (stale) stale.remove();
+      const patchHoldBtn = (btn, h) => {
+        const valUsd = Number(h.valueUsd ?? h.value_usd ?? 0);
+        const pxUsd = Number(h.priceUsd ?? h.price_usd ?? 0);
+        const pnlUsd = Number(h.pnlUsd ?? h.pnl_usd ?? 0);
+        const pnlPct = Number(h.pnlPct ?? h.pnl_pct ?? 0);
+        const coin = COINS.find(c => c.sym === h.sym) || { sym: h.sym, name: h.sym, series: [pxUsd, pxUsd], floor: fmtPrice(pxUsd * 0.97), target: fmtPrice(pxUsd * 1.04) };
+        const icon = ICONS[h.sym];
+        const allocPct = Number(h.allocPct ?? h.alloc_pct ?? (state.equityUsd > 0 ? (valUsd / state.equityUsd) * 100 : 0));
+        btn.type = 'button';
+        btn.className = 'grp-item hold-btn';
+        btn.setAttribute('data-open-holding', h.sym);
+        btn.innerHTML = `
+          <div class="hb-top">
+            <div class="coin-id">
+              <img class="coin-ic" src="${icon}" alt="${escHtml(coin.name)}">
+              <div>
+                <div class="coin-cell-name">${escHtml(coin.name)} <span class="muted-caption">${escHtml(h.sym)}</span></div>
+                <div class="num muted-caption">${escHtml(fmtQty(h.qty, h.sym))} &middot; ${allocPct.toFixed(1)}% &middot; Floor ${escHtml(coin.floor)}</div>
+              </div>
+            </div>
+            <div class="hb-right">
+              <div class="display num blur-sensitive alloc-val">${fmtMoney(valUsd)}</div>
+              <div class="num blur-sensitive" style="font-size:11.2px;font-weight:600;color:${pnlUsd >= 0 ? 'var(--pos)' : 'var(--neg)'}">${fmtSignedMoney(pnlUsd)} (${fmtSignedPct(pnlPct)})</div>
+            </div>
+          </div>`;
+        btn.onclick = e => {
+          e.stopPropagation();
+          state.activeHolding = h.sym;
+          toggleCard('holdings', true);
+        };
       };
-    };
+      reconcileKeyedChildren(listEl, holds, h => h.sym, 'button', patchHoldBtn);
+    }
+  }
 
-    const topHolds = holds.slice(0, 2);
-    const extraHolds = holds.slice(2);
-    reconcileKeyedChildren(grp, topHolds, h => h.sym, 'button', patchHoldBtn);
-    if (ovWrap && ovList) {
-      ovWrap.hidden = extraHolds.length === 0;
-      if (ovLbl) ovLbl.textContent = `Additional held positions (${extraHolds.length})`;
-      reconcileKeyedChildren(ovList, extraHolds, h => h.sym, 'button', patchHoldBtn);
+  if (tradesTbody) {
+    if (!displayFills.length) {
+      tradesTbody.innerHTML = `<tr data-rkey="__empty__"><td colspan="4" class="muted-caption" style="text-align:center;padding:16px;">No Spot fills recorded yet.</td></tr>`;
+    } else {
+      const stale = tradesTbody.querySelector('[data-rkey="__empty__"]');
+      if (stale) stale.remove();
+      reconcileKeyedChildren(tradesTbody, displayFills.slice(0, 40), (t, i) => t.id || `ht_tr_${t.tsMs || i}`, 'tr', (tr, t) => {
+        if (t.isMonthlySummary) {
+          const pCls = t.pnlUsd >= 0 ? 'pos' : 'neg';
+          tr.className = 'c-row';
+          tr.innerHTML = `
+            <td><strong>${escHtml(t.label)}</strong></td>
+            <td class="num muted-caption">${t.tradesCount} fills</td>
+            <td class="r num hide-compact-col">Stmt</td>
+            <td class="r"><span class="pill ${pCls} num blur-sensitive">${escHtml(t.signal)}</span></td>`;
+          return;
+        }
+        if (t.sym && typeof t.usd === 'number') {
+          const isBuy = String(t.side || '').toUpperCase() === 'BUY';
+          const ico = ICONS[t.sym] ? `<img class="coin-ic-sm" src="${ICONS[t.sym]}" alt="${escHtml(t.sym)}">` : '';
+          tr.className = 'c-row';
+          tr.innerHTML = `
+            <td><div class="coin-cell-wrap">${ico}<div><div class="coin-cell-name">${escHtml(t.sym)}</div><div class="muted-caption num">${t.tsMs ? escHtml(fmtShortDate(t.tsMs)) : ''}</div></div></div></td>
+            <td><span class="pill ${isBuy ? 'pos' : 'warn'}">${isBuy ? 'Buy' : 'Sell'}</span></td>
+            <td class="r num hide-compact-col">${escHtml(fmtPrice(t.price))}</td>
+            <td class="r"><div class="num coin-cell-name blur-sensitive">${escHtml(fmtMoney(t.usd))}</div><div class="muted-caption num">${escHtml(fmtQty(t.qty, t.sym))}</div></td>`;
+          tr.onclick = e => {
+            e.stopPropagation();
+            if (APPROVED_SET.has(t.sym)) {
+              state.activeCoin = t.sym;
+              toggleCard('holdings', true);
+            }
+          };
+          return;
+        }
+        const fSym = resolveFocusCoin(t) || 'Spot';
+        tr.className = 'c-row';
+        tr.innerHTML = `
+          <td><strong>${escHtml(fSym)}</strong></td>
+          <td class="muted-caption">${escHtml(t.title || 'Spot Fill')}</td>
+          <td class="r num hide-compact-col">${escHtml(t.price || '--')}</td>
+          <td class="r"><span class="pill pos num">${escHtml(t.signal || 'Filled')}</span></td>`;
+      });
     }
   }
 
@@ -6896,14 +7184,47 @@ function renderHoldingsCard() {
 function renderHoldingsExpanded() {
   const host = document.getElementById('expand-holdings');
   if (!host) return;
-  const holds = Array.isArray(state.holdings) ? state.holdings.filter(h => (Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) && APPROVED_SET.has(h.sym)) : [];
-  if (!holds.length) {
-    host.innerHTML = `<div class="empty-box"><div class="empty-box-copy"><div class="empty-box-title">No held positions to inspect</div><div class="empty-box-sub">Once your connected Spot wallet holds an approved Halal asset, its live protective corridor, cost basis, and trade log appear here.</div></div></div>`;
-    return;
+  const holds = Array.isArray(state.holdings)
+    ? state.holdings.filter(h => (Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) && APPROVED_SET.has(h.sym))
+    : [];
+  const allFills = dedupeFillsList(state.recentFills);
+
+  const fillsRowsHtml = allFills.length
+    ? allFills.map(f => {
+        const isBuy = f.side === 'BUY';
+        const ico = ICONS[f.sym] ? `<img class="coin-ic-sm" src="${ICONS[f.sym]}" alt="${escHtml(f.sym)}">` : '';
+        return `
+          <tr>
+            <td class="num" data-label="Date">${escHtml(fmtLocalStamp(f.tsMs))}</td>
+            <td data-label="Coin"><div class="coin-cell-wrap">${ico}<strong>${escHtml(f.sym)}</strong></div></td>
+            <td data-label="Action"><span class="pill ${isBuy ? 'pos' : 'warn'}">${isBuy ? 'Buy' : 'Sell'}</span> <span class="num">${escHtml(fmtQty(f.qty, f.sym))}</span></td>
+            <td class="r num" data-label="Price">${escHtml(fmtPrice(f.price))}</td>
+            <td class="r num blur-sensitive" data-label="Fee">${escHtml(fmtMoney(f.feeUsd))}</td>
+            <td class="r" data-label="Value"><span class="pill ${isBuy ? 'pos' : 'warn'} num blur-sensitive">${escHtml(fmtMoney(f.usd))}</span></td>
+          </tr>`;
+      }).join('')
+    : `<tr><td class="span-full" colspan="6" data-label="Trades">No executed Spot fills recorded yet.</td></tr>`;
+
+  host.innerHTML = `
+    <div id="expand-holdings-deep" style="margin-bottom:${holds.length ? '14px' : '0'};"></div>
+    <div class="tonal-well">
+      <div class="mini-row" style="margin-bottom:8px;">
+        <span class="section-heading" style="margin-bottom:0;">Executed Halal Spot Fills</span>
+        <span class="pill pos num">${allFills.length} ${allFills.length === 1 ? 'fill' : 'fills'}</span>
+      </div>
+      <div class="card-scroll-box exp-scroll-cap">
+        <table class="data-table resp-table">
+          <thead><tr><th>Date</th><th>Coin</th><th>Action</th><th class="r">Price</th><th class="r">Fee</th><th class="r">Size</th></tr></thead>
+          <tbody>${fillsRowsHtml}</tbody>
+        </table>
+      </div>
+    </div>`;
+
+  if (holds.length) {
+    const syms = holds.map(h => h.sym);
+    if (!syms.includes(state.activeHolding)) state.activeHolding = syms[0];
+    renderDeepCard('expand-holdings-deep', state.activeHolding, syms, 'holding');
   }
-  const syms = holds.map(h => h.sym);
-  if (!syms.includes(state.activeHolding)) state.activeHolding = syms[0];
-  renderDeepCard('expand-holdings', state.activeHolding, syms, 'holding');
 }
 
 function renderDeepCard(targetId, sym, switchList, kind) {
@@ -7007,9 +7328,6 @@ function renderCoinsTable() {
   }
 
   const tbody = document.getElementById('coins-tbody');
-  const ovWrap = document.getElementById('collapse-coins');
-  const ovTbody = document.getElementById('coins-tbody-overflow');
-  const ovLbl = document.getElementById('lbl-coins-overflow');
   if (!tbody) return;
 
   const rows = COINS.filter(c => {
@@ -7037,8 +7355,8 @@ function renderCoinsTable() {
           </div>
         </div>
       </td>
-      <td class="hide-narrow-col"><span class="sig-meter"><span class="sig-fill" data-sig="${escHtml(c.sym)}" style="width:${sigW}%;background:${c.sigCol};"></span></span></td>
-      <td class="r hide-narrow-col">${areaSpark(c.series, 56, 22, col, 'sp_' + c.sym)}</td>
+      <td class="hide-compact-col"><span class="sig-wrap"><span class="sig-meter"><span class="sig-fill" data-sig="${escHtml(c.sym)}" style="width:${sigW}%;background:${c.sigCol};"></span></span><span class="num muted-caption">${Math.round(sigW)}%</span></span></td>
+      <td class="r hide-narrow-col">${areaSpark(c.series, 54, 21, col, 'sp_' + c.sym)}</td>
       <td class="r">
         <div class="num coin-cell-name" data-price="${escHtml(c.sym)}">${fmtPrice(c.price)}</div>
         <div class="num muted-caption" data-chg="${escHtml(c.sym)}" style="color:${c.price > 0 ? inkCol : 'var(--ink-3)'}">${c.price > 0 ? fmtSignedPct(c.chg) : 'Syncing'}</div>
@@ -7051,24 +7369,14 @@ function renderCoinsTable() {
   };
 
   if (!rows.length) {
-    tbody.innerHTML = `<tr data-rkey="__empty__"><td colspan="4" class="muted-caption" style="text-align:center;padding:12px;">No coins match "${escHtml(state.coinSearch)}".</td></tr>`;
-    if (ovWrap) ovWrap.hidden = true;
+    tbody.innerHTML = `<tr data-rkey="__empty__"><td colspan="4" class="muted-caption" style="text-align:center;padding:14px;">No coins match "${escHtml(state.coinSearch)}".</td></tr>`;
     return;
   }
   const stale = tbody.querySelector('[data-rkey="__empty__"]');
   if (stale) stale.remove();
 
-  // Show top 4 coins directly; collapse remaining into clean overflow accordion (unless actively searching)
-  const splitIdx = state.coinSearch ? rows.length : 4;
-  const primaryRows = rows.slice(0, splitIdx);
-  const overflowRows = rows.slice(splitIdx);
-
-  reconcileKeyedChildren(tbody, primaryRows, c => c.sym, 'tr', patchCoinRow);
-  if (ovWrap && ovTbody) {
-    ovWrap.hidden = overflowRows.length === 0;
-    if (ovLbl) ovLbl.textContent = `More approved coins (${overflowRows.length})`;
-    reconcileKeyedChildren(ovTbody, overflowRows, c => c.sym, 'tr', patchCoinRow);
-  }
+  // Render ALL approved coins directly inside the sleek bounded scrollable table (ZERO overflow dropdown!)
+  reconcileKeyedChildren(tbody, rows, c => c.sym, 'tr', patchCoinRow);
 }
 
 function renderLearningCalibrationSvg(svgId, wrapId, tipId, gradId, fallbackW, targetH) {
@@ -7167,8 +7475,14 @@ function renderLearnCharts() {
     if (f) f.style.width = Math.max(0, Math.min(100, pct)) + '%';
   };
   setBar('pat-cal-val', 'pat-cal-fill', calPct);
-  setBar('pat-res-val', 'pat-res-fill', resPct);
-  setBar('pat-cap-val', 'pat-cap-fill', capPct);
+  const resV = document.getElementById('pat-res-val');
+  if (resV) resV.textContent = Math.round(resPct) + '%';
+  const capV = document.getElementById('pat-cap-val');
+  if (capV) capV.textContent = Math.round(capPct) + '%';
+  const cAtoms = document.getElementById('learn-compact-atoms');
+  if (cAtoms) cAtoms.textContent = String(state.learning.atoms || 0);
+  const cOut = document.getElementById('learn-compact-outcomes');
+  if (cOut) cOut.textContent = String(state.learning.outcomesMatured || 0);
 
   const effDc = getEffectiveDecisionCycle();
   const lrnVerdict = document.getElementById('learn-10m-verdict');
@@ -7178,7 +7492,8 @@ function renderLearnCharts() {
   }
   renderLiveCountdownOnly();
 
-  renderLearningCalibrationSvg('learn-mini-svg', 'wrap-learn-mini', 'tip-learn-mini', 'lgM', 320, 88);
+  const hTier = document.documentElement.getAttribute('data-height-tier') || 'normal';
+  renderLearningCalibrationSvg('learn-mini-svg', 'wrap-learn-mini', 'tip-learn-mini', 'lgM', 320, hTier === 'micro' ? 62 : 82);
 
   if (state.expandedList.includes('learning')) renderLearnFull();
 }
@@ -7299,172 +7614,6 @@ function dedupeFillsList(fills) {
   return out;
 }
 
-function renderTradesCard() {
-  const holds = Array.isArray(state.holdings) ? state.holdings.filter(h => Number(h.qty || 0) > 0 || Number(h.valueUsd ?? h.value_usd ?? 0) > 0) : [];
-  const totalHoldVal = holds.reduce((s, h) => s + Number(h.valueUsd ?? h.value_usd ?? 0), 0);
-  const cashPct = state.equityUsd > 0 ? Math.max(0, Math.min(100, ((state.equityUsd - totalHoldVal) / state.equityUsd) * 100)) : 0;
-
-  const dedupedFills = dedupeFillsList(state.recentFills);
-  const v2Fills = dedupedFills.filter(f => f.isCurrentSession);
-  const archivedFills = dedupedFills.filter(f => !f.isCurrentSession);
-  const liveTrades = collectTradeRecords();
-  const monthlySummaries = collectMonthlyFillSummaries();
-
-  // Single source of truth: when real V2 recentFills exist, badge matches exact deduped V2 fill count!
-  const hasRealV2 = v2Fills.length > 0;
-  const displayRows = hasRealV2 ? v2Fills : (liveTrades.length > 0 ? liveTrades : monthlySummaries);
-  const badgeCount = hasRealV2 ? v2Fills.length : (liveTrades.length > 0 ? liveTrades.length : Object.values(MONTHS).reduce((s, m) => s + Number(m.trades || 0), 0));
-
-  const topPill = document.getElementById('trades-top-pill');
-  if (topPill) {
-    if (hasRealV2) {
-      topPill.textContent = v2Fills.length + (v2Fills.length === 1 ? ' V2 fill' : ' V2 fills');
-      topPill.className = 'pill pos num';
-    } else {
-      topPill.textContent = badgeCount + (badgeCount === 1 ? ' fill' : ' fills');
-      topPill.className = badgeCount > 0 ? 'pill pos num' : 'pill';
-    }
-  }
-  const arcCap = document.getElementById('tr-arc-cap');
-  if (arcCap) arcCap.textContent = (state.calibration.perCoinCapPct || 12) + '%';
-  const arcCash = document.getElementById('tr-arc-cash');
-  if (arcCash) arcCash.textContent = cashPct.toFixed(0) + '%';
-  const arcFloors = document.getElementById('tr-arc-floors');
-  if (arcFloors) arcFloors.textContent = holds.length + ' / ' + holds.length;
-
-  const compactEl = document.getElementById('trades-compact-list');
-  const ovWrap = document.getElementById('collapse-trades');
-  const ovList = document.getElementById('trades-overflow-list');
-  const ovLbl = document.getElementById('lbl-trades-overflow');
-  const archWrap = document.getElementById('collapse-trades-archive');
-  const archList = document.getElementById('trades-archive-list');
-  const archLbl = document.getElementById('lbl-trades-archive');
-
-  setCardDensity('trades', displayRows.length);
-
-  const patchTradeRow = (el, t) => {
-    if (t.isMonthlySummary) {
-      const pCls = t.pnlUsd >= 0 ? 'pos' : 'neg';
-      el.className = 'grp-item grp-item-tight mini-row';
-      el.innerHTML = `
-        <div class="coin-cell-wrap">
-          ${renderActivityBadgeHtml('reconciling', null, true)}
-          <span><strong>${escHtml(t.title)}</strong></span>
-        </div>
-        <span class="pill ${pCls} num blur-sensitive">${escHtml(t.signal)}</span>`;
-      return;
-    }
-    if (t.sym && typeof t.usd === 'number') {
-      const isBuy = String(t.side || '').toUpperCase() === 'BUY';
-      const k = isBuy ? 'trade_buy' : 'trade_sell';
-      el.className = 'grp-item grp-item-tight mini-row';
-      el.innerHTML = `
-        <div class="coin-cell-wrap">
-          ${renderActivityBadgeHtml(k, t.sym, true)}
-          <span><strong>${escHtml(isBuy ? 'Bought' : 'Sold')} ${escHtml(t.sym)}</strong> <span class="muted-caption num">${escHtml(fmtMoney(t.usd))}</span></span>
-        </div>
-        <span class="pill ${isBuy ? 'pos' : 'warn'} num">${escHtml(fmtPrice(t.price))}</span>`;
-      return;
-    }
-    const k = normalizeActivityKind(t.activity_kind || t.activityKind || t.kind, t.title);
-    const fSym = resolveFocusCoin(t);
-    el.className = 'grp-item grp-item-tight mini-row';
-    el.innerHTML = `
-      <div class="coin-cell-wrap">
-        ${renderActivityBadgeHtml(k, fSym, true)}
-        <span><strong>${escHtml(t.title || fSym || 'Spot Fill')}</strong></span>
-      </div>
-      <span class="pill pos num">${escHtml(t.signal || 'Filled')}</span>`;
-  };
-
-  if (compactEl) {
-    if (!displayRows.length) {
-      compactEl.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">No Spot fills yet</div><div class="empty-box-sub">1x Halal Spot caps and protective floors stand ready.</div></div></div>`;
-      if (ovWrap) ovWrap.hidden = true;
-    } else {
-      const stale = compactEl.querySelector('[data-rkey="__empty__"]');
-      if (stale) stale.remove();
-      const topLimit = hasRealV2 ? 3 : 2;
-      const topTrades = displayRows.slice(0, topLimit);
-      const restTrades = displayRows.slice(topLimit);
-      reconcileKeyedChildren(compactEl, topTrades, (t, i) => t.id || `trc_${t.tsMs || i}`, 'div', patchTradeRow);
-      if (ovWrap && ovList) {
-        ovWrap.hidden = restTrades.length === 0;
-        if (ovLbl) ovLbl.textContent = hasRealV2
-          ? `More V2 session fills (${restTrades.length})`
-          : (liveTrades.length > 0 ? `Earlier Spot fills (${restTrades.length})` : `Earlier monthly fill summaries (${restTrades.length})`);
-        reconcileKeyedChildren(ovList, restTrades, (t, i) => t.id || `trov_${t.tsMs || i}`, 'div', patchTradeRow);
-      }
-    }
-  }
-
-  // Archived V1 history stays collapsed separately below when real V2 fills are shown
-  if (archWrap && archList) {
-    const archiveRows = hasRealV2
-      ? (archivedFills.length ? archivedFills : monthlySummaries)
-      : archivedFills;
-    archWrap.hidden = archiveRows.length === 0;
-    if (archLbl) {
-      const totalArch = archivedFills.length || Object.values(MONTHS).reduce((s, m) => s + Number(m.trades || 0), 0);
-      archLbl.textContent = `Archived V1 history (${totalArch})`;
-    }
-    reconcileKeyedChildren(archList, archiveRows.slice(0, 8), (t, i) => t.id || `arch_${t.tsMs || i}`, 'div', patchTradeRow);
-  }
-
-  if (state.expandedList.includes('trades')) renderTradesExpanded();
-}
-
-function renderTradesExpanded() {
-  const tbody = document.getElementById('trades-tbody');
-  if (!tbody) return;
-  const v2Fills = dedupeFillsList(state.recentFills).filter(f => f.isCurrentSession);
-  if (v2Fills.length) {
-    tbody.innerHTML = v2Fills.map(f => {
-      const isBuy = f.side === 'BUY';
-      return `
-        <tr>
-          <td class="num" data-label="Date">${escHtml(fmtLocalStamp(f.tsMs))}</td>
-          <td data-label="Coin"><strong>${escHtml(f.sym)}</strong></td>
-          <td data-label="Action">${escHtml(isBuy ? 'Buy' : 'Sell')} ${escHtml(fmtQty(f.qty, f.sym))}</td>
-          <td class="r num" data-label="Price">${escHtml(fmtPrice(f.price))}</td>
-          <td class="r num blur-sensitive" data-label="Fee">${escHtml(fmtMoney(f.feeUsd))}</td>
-          <td class="r" data-label="Outcome"><span class="pill ${isBuy ? 'pos' : 'warn'} num">${escHtml(fmtMoney(f.usd))}</span></td>
-        </tr>`;
-    }).join('');
-    return;
-  }
-  const trades = collectTradeRecords();
-  if (!trades.length) {
-    const monthly = collectMonthlyFillSummaries();
-    if (!monthly.length) {
-      tbody.innerHTML = `<tr><td class="span-full" colspan="6" data-label="Trades">No Spot trades recorded yet.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = monthly.map(m => `
-      <tr>
-        <td class="num" data-label="Date">${escHtml(m.label)}</td>
-        <td data-label="Coin"><strong>Halal Spot</strong></td>
-        <td data-label="Action">${m.tradesCount} reconciled statement ${m.tradesCount === 1 ? 'fill' : 'fills'}</td>
-        <td class="r num" data-label="Price">Statement</td>
-        <td class="r num blur-sensitive" data-label="Fee">${escHtml(fmtMoney(Math.abs(m.feesUsd)))}</td>
-        <td class="r" data-label="Outcome"><span class="pill ${m.pnlUsd >= 0 ? 'pos' : 'neg'} num blur-sensitive">${escHtml(m.signal)}</span></td>
-      </tr>`).join('');
-    return;
-  }
-  tbody.innerHTML = trades.map(t => {
-    const fSym = resolveFocusCoin(t);
-    return `
-      <tr>
-        <td class="num" data-label="Date">${escHtml(fmtLocalStamp(t.tsMs || t.ts_ms))}</td>
-        <td data-label="Coin"><strong>${escHtml(fSym || 'Spot')}</strong></td>
-        <td data-label="Action">${escHtml(t.title || 'Spot Fill')}</td>
-        <td class="r num" data-label="Price">${escHtml(t.price || '--')}</td>
-        <td class="r num" data-label="Fee">${escHtml(t.fee || '$0.00')}</td>
-        <td class="r" data-label="Outcome"><span class="pill pos num">${escHtml(t.signal || 'Filled')}</span></td>
-      </tr>`;
-  }).join('');
-}
-
 function renderFlowState() {
   const nc = Number(state.netCapitalUsd || 0);
   const tp = Number(state.tradingProfitUsd || 0);
@@ -7533,41 +7682,32 @@ function renderFlowState() {
     badge.className = hasPending ? 'pill warn' : 'pill pos';
   }
 
-  const compactList = document.getElementById('stmt-compact-list');
-  const ovWrap = document.getElementById('collapse-statements');
-  const ovList = document.getElementById('stmt-overflow-list');
-  const ovLbl = document.getElementById('lbl-statements-overflow');
+  const compactTbody = document.getElementById('stmt-compact-tbody');
 
-  const patchMonthRow = (el, key) => {
+  const patchMonthTr = (tr, key) => {
     const obj = MONTHS[key] || {};
     const pnl = Number(obj.pnl || 0);
-    el.className = 'grp-item grp-item-tight mini-row';
-    el.innerHTML = `
-      <div class="row-left">
-        <div class="coin-cell-name">${escHtml(obj.label || key)}</div>
-        <div class="num muted-caption" style="color:${pnl >= 0 ? 'var(--pos)' : 'var(--neg)'}">${fmtSignedMoney(pnl)} net</div>
-      </div>
-      <div class="row-actions">
-        <button type="button" class="dl-btn" data-dl="csv" data-month="${escHtml(key)}">CSV</button>
-        <button type="button" class="dl-btn" data-dl="pdf" data-month="${escHtml(key)}">PDF</button>
-      </div>`;
+    const trCnt = Number(obj.trades || 0);
+    tr.className = 'c-row';
+    tr.innerHTML = `
+      <td><div class="coin-cell-name">${escHtml(obj.label || key)}</div></td>
+      <td class="r num muted-caption hide-compact-col">${trCnt}</td>
+      <td class="r num blur-sensitive" style="font-weight:620;color:${pnl >= 0 ? 'var(--pos)' : 'var(--neg)'}">${fmtSignedMoney(pnl)}</td>
+      <td class="r">
+        <div class="row-actions" style="justify-content:flex-end;gap:4px;">
+          <button type="button" class="dl-btn" data-dl="csv" data-month="${escHtml(key)}">CSV</button>
+          <button type="button" class="dl-btn" data-dl="pdf" data-month="${escHtml(key)}">PDF</button>
+        </div>
+      </td>`;
   };
 
-  if (compactList) {
+  if (compactTbody) {
     if (!monthKeys.length) {
-      compactList.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">No monthly statements yet</div><div class="empty-box-sub">Statements generate automatically once your Spot wallet syncs.</div></div></div>`;
-      if (ovWrap) ovWrap.hidden = true;
+      compactTbody.innerHTML = `<tr data-rkey="__empty__"><td colspan="4" class="muted-caption" style="text-align:center;padding:16px;">No monthly statements yet. Statements generate once your Spot wallet syncs.</td></tr>`;
     } else {
-      const stale = compactList.querySelector('[data-rkey="__empty__"]');
+      const stale = compactTbody.querySelector('[data-rkey="__empty__"]');
       if (stale) stale.remove();
-      const topMonths = monthKeys.slice(0, 2);
-      const olderMonths = monthKeys.slice(2);
-      reconcileKeyedChildren(compactList, topMonths, k => k, 'div', patchMonthRow);
-      if (ovWrap && ovList) {
-        ovWrap.hidden = olderMonths.length === 0;
-        if (ovLbl) ovLbl.textContent = `Earlier monthly statements (${olderMonths.length})`;
-        reconcileKeyedChildren(ovList, olderMonths, k => k, 'div', patchMonthRow);
-      }
+      reconcileKeyedChildren(compactTbody, monthKeys, k => k, 'tr', patchMonthTr);
     }
   }
 
@@ -7885,9 +8025,6 @@ function renderZakatExpanded() {
   setTxt('zk-cycle-sub', `Day ${days} of 354 \u00b7 ${cushion >= 0 ? 'Above threshold' : 'Below threshold'}`);
 
   const bList = document.getElementById('zk-breakdown-list');
-  const ovWrap = document.getElementById('collapse-zakat-breakdown');
-  const ovList = document.getElementById('zk-breakdown-overflow');
-  const ovLbl = document.getElementById('lbl-zakat-overflow');
   if (bList) {
     const holds = Array.isArray(state.holdings) ? state.holdings.filter(h => (Number(h.valueUsd ?? h.value_usd ?? 0) > 0 || Number(h.qty || 0) > 0) && APPROVED_SET.has(h.sym)) : [];
     const holdsSum = holds.reduce((s, h) => s + Number(h.valueUsd ?? h.value_usd ?? 0), 0);
@@ -7923,14 +8060,7 @@ function renderZakatExpanded() {
       el.innerHTML = `<div class="row-left"><strong>${escHtml(ln.title)}</strong><div class="muted-caption num">${escHtml(ln.sub)}</div></div><strong class="${ln.cls}" style="${ln.cls.includes('pos') ? 'color:var(--pos)' : ''}">${escHtml(ln.val)}</strong>`;
     };
 
-    const topLines = lines.slice(0, 3);
-    const extraLines = lines.slice(3);
-    reconcileKeyedChildren(bList, topLines, x => x.key, 'div', patchLine);
-    if (ovWrap && ovList) {
-      ovWrap.hidden = extraLines.length === 0;
-      if (ovLbl) ovLbl.textContent = `More asset lines (${extraLines.length})`;
-      reconcileKeyedChildren(ovList, extraLines, x => x.key, 'div', patchLine);
-    }
+    reconcileKeyedChildren(bList, lines, x => x.key, 'div', patchLine);
   }
 
   const vals = buildEquitySeries(12).map(v => Math.max(0, v - Number(state.purificationUsd || 0)));
@@ -8004,11 +8134,8 @@ function spawnRipple(e) {
   wave.addEventListener('animationend', () => wave.remove());
 }
 
-// In-Place Card Expansion: keeps card at its exact index in state.cardOrder and preserves viewport anchor
-let lastDragEndTs = 0;
-
+// In-Place Card Expansion: preserves clean fixed card arrangement and viewport anchor
 function toggleCard(id, forceOpen) {
-  if (Date.now() - lastDragEndTs < 180) return;
   const targetEl = document.getElementById('card-' + id);
   const beforeTop = targetEl ? targetEl.getBoundingClientRect().top : null;
 
@@ -8030,201 +8157,6 @@ function toggleCard(id, forceOpen) {
   saveWorkspace();
 }
 window.toggleCard = toggleCard;
-
-// ── Tactile Card Drag-and-Drop Relocation Handle + Keyboard Reorder ──
-function wireCardDragHandles() {
-  document.querySelectorAll('.card-drag-handle[data-drag-card]').forEach(handle => {
-    const cardId = handle.dataset.dragCard;
-
-    // Prevent click/mousedown on handle from ever bubbling to card-head toggleCard
-    handle.addEventListener('click', e => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-
-    // Keyboard Accessibility: ArrowLeft/ArrowUp & ArrowRight/ArrowDown reorder cleanly
-    handle.addEventListener('keydown', e => {
-      if (!['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const vis = visibleCardOrder();
-      const curIdx = vis.indexOf(cardId);
-      if (curIdx < 0) return;
-      const delta = (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ? -1 : 1;
-      const nextIdx = curIdx + delta;
-      if (nextIdx < 0 || nextIdx >= vis.length) return;
-      const neighborId = vis[nextIdx];
-      const fullOrder = validateCardOrder(state.cardOrder);
-      const a = fullOrder.indexOf(cardId);
-      const b = fullOrder.indexOf(neighborId);
-      if (a >= 0 && b >= 0) {
-        fullOrder[a] = neighborId;
-        fullOrder[b] = cardId;
-        state.cardOrder = fullOrder;
-        animateGridFlip(() => applySmartGridLayout());
-        handle.focus();
-        saveWorkspace();
-        showToast('Card order saved');
-      }
-    });
-
-    handle.addEventListener('pointerdown', e => {
-      if (e.button !== undefined && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const cardEl = document.getElementById('card-' + cardId);
-      if (!cardEl) return;
-
-      const activePointerId = e.pointerId;
-      const matchesPointer = ev => (activePointerId == null || ev.pointerId == null || ev.pointerId === activePointerId);
-      isInteracting = true;
-      let dragging = false;
-      let finished = false;
-      const startX = e.clientX;
-      const startY = e.clientY;
-      let origRect = null;
-      let grabOffsetX = 0;
-      let grabOffsetY = 0;
-      let ghostEl = null;
-      let placeholderEl = null;
-      let slotSnapshots = [];
-      let pendingTargetId = null;
-      const prevOrderSnapshot = validateCardOrder(state.cardOrder).slice();
-
-      const cleanupVisuals = () => {
-        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
-        if (placeholderEl) { placeholderEl.remove(); placeholderEl = null; }
-        cardEl.classList.remove('is-dragging');
-        cardEl.style.transform = '';
-      };
-
-      const onKeyCancel = ev => {
-        if (ev.key === 'Escape' && dragging) {
-          ev.preventDefault();
-          pendingTargetId = null;
-          finishDrag(ev, true);
-        }
-      };
-
-      const onMove = ev => {
-        if (finished || !matchesPointer(ev)) return;
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (!dragging && Math.hypot(dx, dy) > 5) {
-          dragging = true;
-          origRect = cardEl.getBoundingClientRect();
-          grabOffsetX = startX - origRect.left;
-          grabOffsetY = startY - origRect.top;
-
-          // Snapshot every visible card's slot rect ONCE: zero DOM mutation mid-drag!
-          slotSnapshots = visibleCardOrder().map(id => {
-            const el = document.getElementById('card-' + id);
-            return el ? { id, el, rect: el.getBoundingClientRect() } : null;
-          }).filter(Boolean);
-
-          // Create floating ghost clone locked to pointer
-          ghostEl = cardEl.cloneNode(true);
-          ghostEl.removeAttribute('id');
-          ghostEl.classList.add('card-drag-ghost');
-          ghostEl.classList.remove('is-dragging', 'entering');
-          ghostEl.style.width = origRect.width + 'px';
-          ghostEl.style.height = origRect.height + 'px';
-          ghostEl.style.left = '0px';
-          ghostEl.style.top = '0px';
-          ghostEl.style.transform = `translate3d(${origRect.left}px, ${origRect.top}px, 0) scale(1.018)`;
-          document.body.appendChild(ghostEl);
-
-          // Create calm dashed target-slot placeholder
-          placeholderEl = document.createElement('div');
-          placeholderEl.className = 'card-drop-placeholder';
-          placeholderEl.style.left = '0px';
-          placeholderEl.style.top = '0px';
-          placeholderEl.style.width = origRect.width + 'px';
-          placeholderEl.style.height = origRect.height + 'px';
-          placeholderEl.style.transform = `translate3d(${origRect.left}px, ${origRect.top}px, 0)`;
-          placeholderEl.style.opacity = '0';
-          document.body.appendChild(placeholderEl);
-
-          cardEl.classList.add('is-dragging');
-        }
-        if (!dragging || !ghostEl) return;
-
-        const gx = ev.clientX - grabOffsetX;
-        const gy = ev.clientY - grabOffsetY;
-        ghostEl.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.018)`;
-
-        // Find hovered target slot strictly from immutable snapshot rects (zero cursor fighting!)
-        let matched = null;
-        for (const snap of slotSnapshots) {
-          if (snap.id === cardId) continue;
-          const r = snap.rect;
-          if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
-            matched = snap;
-            break;
-          }
-        }
-        if (matched && placeholderEl) {
-          pendingTargetId = matched.id;
-          placeholderEl.style.width = matched.rect.width + 'px';
-          placeholderEl.style.height = Math.min(origRect.height, matched.rect.height) + 'px';
-          placeholderEl.style.transform = `translate3d(${matched.rect.left}px, ${matched.rect.top}px, 0)`;
-          placeholderEl.style.opacity = '1';
-        } else if (placeholderEl) {
-          pendingTargetId = null;
-          placeholderEl.style.opacity = '0';
-        }
-      };
-
-      const finishDrag = (ev, cancelled) => {
-        if (finished) return;
-        if (!cancelled && ev && ev.type && ev.type.startsWith('pointer') && !matchesPointer(ev)) return;
-        finished = true;
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', finishDrag);
-        window.removeEventListener('pointercancel', finishDrag);
-        window.removeEventListener('blur', finishDrag);
-        window.removeEventListener('keydown', onKeyCancel);
-        cleanupVisuals();
-        isInteracting = false;
-
-        if (dragging && !cancelled && pendingTargetId && pendingTargetId !== cardId) {
-          const full = validateCardOrder(state.cardOrder);
-          const fromIdx = full.indexOf(cardId);
-          const toIdx = full.indexOf(pendingTargetId);
-          if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
-            full.splice(fromIdx, 1);
-            full.splice(toIdx, 0, cardId);
-            state.cardOrder = full;
-            animateGridFlip(() => applySmartGridLayout());
-            lastDragEndTs = Date.now();
-            saveWorkspace();
-            const movedTitle = (document.querySelector(`#card-${cardId} .card-title`)?.textContent || cardId).trim();
-            showToast(`Moved ${movedTitle}`, 'Undo', () => {
-              state.cardOrder = prevOrderSnapshot;
-              animateGridFlip(() => applySmartGridLayout());
-              saveWorkspace();
-            });
-          }
-        } else if (dragging) {
-          lastDragEndTs = Date.now();
-        }
-      };
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', finishDrag);
-      window.addEventListener('pointercancel', finishDrag);
-      window.addEventListener('blur', finishDrag);
-      window.addEventListener('keydown', onKeyCancel);
-    });
-  });
-}
-
-function resetCardOrder() {
-  state.cardOrder = DEFAULT_CARD_ORDER.slice();
-  animateGridFlip(() => applySmartGridLayout());
-  saveWorkspace();
-  showToast('Default card order restored');
-}
 
 function setZakatEnabled(enabled) {
   state.zakatEnabled = Boolean(enabled);
@@ -8763,18 +8695,16 @@ function applyServerSnapshot(snap, fromTick, isInitialSessionLoad) {
     renderPfVisuals();
     renderActivityCard();
     renderLearnCharts();
-    renderTradesCard();
     renderFlowState();
     renderZakat();
     applySmartGridLayout();
   } else if (!isInteracting) {
-    // Non-destructive keyed reconciliation preserves open accordions & dropdowns across SSE ticks!
+    // Non-destructive keyed reconciliation preserves scroll positions & dropdowns across SSE ticks!
     renderCoinsTable();
     renderPfVisuals();
     renderActivityCard();
     renderHoldingsCard();
     renderLearnCharts();
-    renderTradesCard();
     renderFlowState();
     renderZakat();
   }
@@ -9053,8 +8983,7 @@ async function persistUserName(rawName) {
 
 // ── Wire All User Controls ──
 document.querySelectorAll('[data-toggle-card]').forEach(h => h.addEventListener('click', e => {
-  if (e.target.closest('[data-close-card]') ||
-      e.target.closest('.card-drag-handle') ||
+  if (e.target.closest('[data-toggle-btn]') ||
       e.target.closest('[data-trigger-recalibrate]') ||
       e.target.closest('.dd-wrap')) {
     return;
@@ -9062,14 +8991,31 @@ document.querySelectorAll('[data-toggle-card]').forEach(h => h.addEventListener(
   toggleCard(h.dataset.toggleCard);
 }));
 
-document.querySelectorAll('[data-close-card]').forEach(b => b.addEventListener('click', e => {
+document.querySelectorAll('[data-toggle-btn]').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation();
-  toggleCard(b.dataset.closeCard, false);
+  toggleCard(b.dataset.toggleBtn);
 }));
 
-document.querySelectorAll('[data-toggle-collapse]').forEach(b => b.addEventListener('click', e => {
+document.querySelectorAll('#pf-mini-tf-group .conn-btn').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation();
-  toggleCollapseGroup(b.dataset.toggleCollapse);
+  state.pfTf = b.dataset.tf;
+  document.querySelectorAll('#pf-mini-tf-group .conn-btn, #pf-tf-pills .conn-btn').forEach(x => {
+    x.dataset.on = x.dataset.tf === state.pfTf ? '1' : '0';
+  });
+  renderPfVisuals();
+  saveWorkspace();
+}));
+
+document.querySelectorAll('#act-compact-tabs .conn-btn').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation();
+  state.actCompactTab = b.dataset.actTab || 'feed';
+  renderActivityCard();
+}));
+
+document.querySelectorAll('#ht-tab-group .conn-btn').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation();
+  state.htTab = b.dataset.htTab || 'holdings';
+  renderHoldingsCard();
 }));
 
 document.querySelectorAll('[data-dd-trigger]').forEach(b => b.addEventListener('click', e => {
@@ -9263,10 +9209,8 @@ document.getElementById('btn-banner-connect').addEventListener('click', () => ju
 document.getElementById('back-overview-btn').addEventListener('click', () => setView('overview'));
 const backIconBtn = document.getElementById('back-overview-icon-btn');
 if (backIconBtn) backIconBtn.addEventListener('click', () => setView('overview'));
-document.getElementById('btn-reset-card-order').addEventListener('click', () => resetCardOrder());
 
 wireSecurePauseButton();
-wireCardDragHandles();
 
 document.getElementById('btn-cancel-live-activate').addEventListener('click', () => closeLiveConfirmModal());
 document.getElementById('btn-confirm-live-activate').addEventListener('click', async () => {
@@ -9436,8 +9380,8 @@ document.getElementById('btn-test-tg').addEventListener('click', async () => {
 document.querySelectorAll('#pf-tf-pills .conn-btn').forEach(b => b.addEventListener('click', e => {
   e.stopPropagation();
   state.pfTf = b.dataset.tf;
-  document.querySelectorAll('#pf-tf-pills .conn-btn').forEach(x => x.dataset.on = x === b ? '1' : '0');
-  renderPfFull(state.pfTf);
+  document.querySelectorAll('#pf-tf-pills .conn-btn, #pf-mini-tf-group .conn-btn').forEach(x => x.dataset.on = x.dataset.tf === state.pfTf ? '1' : '0');
+  renderPfVisuals();
   saveWorkspace();
 }));
 
@@ -9682,12 +9626,14 @@ if (!IS_SHOT) {
   }, 1000);
 }
 
-// ResizeObserver redraws charts, sparklines & topbar toast offset cleanly on any continuous window resize
+// ResizeObserver updates width/height layout tiers, equal-height grid spans & redraws charts on any window resize
 let resizeRaf = 0;
 function scheduleResponsiveRedraw() {
   if (resizeRaf) return;
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
+    const tierChanged = updateResponsiveTiers();
+    if (tierChanged) applySmartGridLayout();
     updateTopbarBottomVar();
     if (state.notifOpen) positionNotifPanel();
     renderPfVisuals();
@@ -9738,6 +9684,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Render clean $0.00 initial state immediately before network roundtrip (zero server POSTs during boot)
+updateResponsiveTiers();
 applyTheme(state.themeMode, false);
 syncCollapseBlocksFromState();
 renderGreetingAndCalendars();
@@ -9748,7 +9695,6 @@ renderHoldingsCard();
 renderPfVisuals();
 renderActivityCard();
 renderLearnCharts();
-renderTradesCard();
 renderFlowState();
 renderZakat();
 applySmartGridLayout();

@@ -2366,7 +2366,7 @@ async fn run_calibration_and_sync(
     let era = era_for_venue(venue, state.seed_dummy_qa);
     let prev_cursors: BTreeMap<String, u64> = {
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if st.venue == venue {
+        if st.venue == venue && st.calibration.status != "ready" {
             st.calibration.status = "calibrating".to_string();
             st.calibration.summary =
                 "Syncing live Spot balances and calibrating on 15m market history.".to_string();
@@ -2777,6 +2777,7 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
         per_coin_cap,
         current_holdings,
         era,
+        periodic_sync_due,
     ) = {
         let mut st = state.inner.lock().unwrap_or_else(|e| e.into_inner());
         if st.venue != venue {
@@ -2841,7 +2842,41 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
             persist_inner(&mut st);
         }
 
-        let (_, eq) = wallet_and_conservative_equity_micro(&st);
+        let (wallet_eq, eq) = wallet_and_conservative_equity_micro(&st);
+        // Keep SQLite equityCurve continuously up-to-date on live price marks & holdings changes.
+        if venue_connected && !st.seed_dummy_qa && wallet_eq > 0 {
+            let last_pt = st
+                .store
+                .list_equity_curve(&st.era, 1)
+                .ok()
+                .and_then(|mut v| v.pop());
+            let should_record = match last_pt {
+                None => true,
+                Some(prev) => {
+                    now_ms.saturating_sub(prev.ts_ms) >= 300_000
+                        || (wallet_eq.saturating_sub(prev.equity_micro)).abs() >= 50_000
+                }
+            };
+            if should_record {
+                let btc_mark = st.quotes.get("BTC").map(|q| q.price_micro).unwrap_or(0);
+                let cap_denom = st.net_capital_micro.max(1);
+                let nav_nano = ((wallet_eq.max(0) as i128) * 1_000_000_000_i128
+                    / (cap_denom as i128)) as i64;
+                let _ = st.store.upsert_equity_point(&EquityPointRow {
+                    era: st.era.clone(),
+                    ts_ms: now_ms,
+                    equity_micro: wallet_eq,
+                    cash_micro: st.cash_micro,
+                    net_capital_micro: st.net_capital_micro,
+                    twr_units_micro: cap_denom,
+                    twr_nav_nano: nav_nano.max(1),
+                    btc_mark_micro: btc_mark,
+                });
+            }
+        }
+        let periodic_sync_due = venue_connected
+            && !st.seed_dummy_qa
+            && now_ms.saturating_sub(st.calibration.last_calibrated_ms) >= 180_000;
         (
             sells,
             buys,
@@ -2851,8 +2886,11 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
             st.aras.caps.per_coin_cap,
             st.holdings.clone(),
             st.era.clone(),
+            periodic_sync_due,
         )
     };
+
+    let mut synced_after_order = false;
 
     // Strictly zero orders when paused or without verified credentials (or unconfirmed Live).
     if can_execute_orders && (!sell_symbols.is_empty() || !buy_symbols.is_empty()) {
@@ -2910,7 +2948,10 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
                             rec.fee_usd,
                             &rec.client_order_id,
                         );
-                        let _ = run_calibration_and_sync(state, venue, None).await;
+                        let _ = snapshot_and_broadcast(state);
+                        if run_calibration_and_sync(state, venue, None).await.is_ok() {
+                            synced_after_order = true;
+                        }
                     }
                     Ok(SpotMarketOrderOutcome::HaltedUnknownState {
                         client_order_id,
@@ -2996,7 +3037,10 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
                             rec.fee_usd,
                             &rec.client_order_id,
                         );
-                        let _ = run_calibration_and_sync(state, venue, None).await;
+                        let _ = snapshot_and_broadcast(state);
+                        if run_calibration_and_sync(state, venue, None).await.is_ok() {
+                            synced_after_order = true;
+                        }
                     }
                     Ok(SpotMarketOrderOutcome::HaltedUnknownState {
                         client_order_id,
@@ -3025,6 +3069,11 @@ async fn poll_live_market_and_evaluate(state: &SharedState) {
                 }
             }
         }
+    }
+
+    // Periodic silent live account & trade sync so Portfolio balances, holdings, and fills never drift stale.
+    if periodic_sync_due && !synced_after_order {
+        let _ = run_calibration_and_sync(state, venue, None).await;
     }
 
     let _ = snapshot_and_broadcast(state);
