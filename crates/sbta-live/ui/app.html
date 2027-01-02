@@ -434,7 +434,7 @@ html[data-maximized="1"] .win-resize { display: none; }
   white-space: nowrap;
 }
 
-/* Brand Build Version & Update Popover */
+/* Brand Build Version & Update Popover (M3E animated pop-down + auto-close on leave) */
 .brand-popover {
   position: fixed;
   top: 46px;
@@ -443,17 +443,31 @@ html[data-maximized="1"] .win-resize { display: none; }
   z-index: 165;
   background: var(--surface);
   border: 1px solid var(--outline-strong);
-  border-radius: 20px;
+  border-radius: 22px;
   padding: 14px;
   box-shadow: var(--elevated-shadow);
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 10px;
   transform-origin: top left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.95);
+  transition:
+    opacity 150ms var(--e-out),
+    transform 170ms var(--e-out),
+    visibility 0s linear 170ms;
 }
 .brand-popover[data-open="1"] {
-  display: flex;
-  animation: drawerReveal 190ms var(--e-in);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 200ms var(--e-in),
+    transform 320ms var(--spring-fast-spatial),
+    visibility 0s;
 }
 .brand-pop-head {
   display: flex;
@@ -945,20 +959,113 @@ html[data-theme="dark"] .notif-badge {
 .conn-group.sm .conn-btn[data-on="1"] { padding-inline: 14px; }
 .conn-group.xs .conn-btn { min-height: 28px; padding: 2px 10px; font-size: 10.8px; }
 
-/* Settings Header Back Button (M3E Tonal Pill) */
-.settings-head-left {
+/* ── Global Material 3 Expressive Connected Button Groups & Chip Groups ── */
+.m3e-btn-group {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
+  gap: 2px;
+  flex-wrap: nowrap;
+  max-width: 100%;
 }
-.btn-back-ov {
-  min-height: 40px;
-  padding: 6px 15px 6px 12px;
-  gap: 7px;
+.m3e-btn-group > .btn:not([hidden]) {
+  border-radius: 6px;
+}
+.m3e-btn-group > .btn:not([hidden]):not(.btn:not([hidden]) ~ .btn) {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+.m3e-btn-group > .btn:not([hidden]):not(:has(~ .btn:not([hidden]))) {
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
+}
+.m3e-btn-group > .btn:not([hidden]):active {
+  border-radius: 13px !important;
+  transform: scale(0.965);
+}
+.m3e-btn-group > .btn:not([hidden]):has(+ .btn:not([hidden]):active),
+.m3e-btn-group > .btn:not([hidden]):active + .btn:not([hidden]) {
+  transform: scaleX(0.975);
+}
+
+/* M3E Connected Status Chip Group (e.g. Settings top-right badges) */
+.m3e-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.m3e-chip-group > .pill:not([hidden]) {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 11.4px;
+  font-weight: 600;
+}
+.m3e-chip-group > .pill:not([hidden]):not(.pill:not([hidden]) ~ .pill) {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+.m3e-chip-group > .pill:not([hidden]):not(:has(~ .pill:not([hidden]))) {
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
+}
+
+/* M3E Split Connected Back Button ([ <- ] [ Overview ]) */
+.m3e-back-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.m3e-back-seg {
+  position: relative;
+  overflow: hidden;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--m3-surf-high);
   color: var(--ink-1);
+  font-size: 13.2px;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    border-radius 240ms var(--spring-fast-spatial),
+    transform 160ms var(--press),
+    background 160ms var(--e-std);
 }
+.m3e-back-seg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.m3e-back-seg:hover::before { opacity: 0.08; }
+.m3e-back-seg:focus-visible::before { opacity: 0.10; }
+.m3e-back-seg:active::before { opacity: 0.12; }
+.m3e-back-ico {
+  width: 40px;
+  border-radius: 20px 6px 6px 20px;
+}
+.m3e-back-lbl {
+  padding: 0 16px;
+  border-radius: 6px 20px 20px 6px;
+}
+.m3e-back-seg:active {
+  border-radius: 13px;
+  transform: scale(0.96);
+}
+.m3e-back-group:hover .m3e-back-ico svg {
+  transform: translateX(-2px);
+}
+.m3e-back-ico svg {
+  transition: transform 200ms var(--spring-fast-spatial);
+}
+
 .upd-highlight-ring {
   outline: 2px solid var(--pos);
   outline-offset: 4px;
@@ -977,7 +1084,7 @@ html[data-theme="dark"] .notif-badge {
 html[data-view="overview"] .view-overview { display: block; animation: viewInLeft var(--dur-default-spatial) var(--spring-default-effects); }
 html[data-view="settings"] .view-settings { display: block; animation: viewInRight var(--dur-default-spatial) var(--spring-default-effects); }
 
-/* ── Overview Now-Style Header Row (Bigger Bold Greeting Left + M3E 3-Button Connected Group Right) ── */
+/* ── Overview Now-Style Header Row (Bigger Bold Greeting + Calm Subtitle Left | M3E 3-Button Group Right) ── */
 .ov-header {
   display: flex;
   align-items: center;
@@ -998,6 +1105,13 @@ html[data-view="settings"] .view-settings { display: block; animation: viewInRig
   letter-spacing: -0.032em;
   line-height: 1.12;
   color: var(--ink-1);
+}
+.ov-now-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 480;
+  color: var(--ink-2);
+  line-height: 1.38;
 }
 
 /* ── Connect API Key Onboarding Banner ── */
@@ -1176,10 +1290,44 @@ html[data-shot="0"] .card.entering {
   flex-wrap: wrap;
 }
 .card-head-actions {
-  display: flex;
-  gap: 6px;
+  display: inline-flex;
+  gap: 2px;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.card-head-actions > .btn,
+.card-head-actions > .expand-hint,
+.card-head-actions > .dd-wrap > .btn {
+  min-height: 34px;
+  border-radius: 6px;
+}
+.card-head-actions > :first-child,
+.card-head-actions > .dd-wrap:first-child > .btn {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+.card:not([data-expanded="1"]) .card-head-actions > .expand-hint {
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
+}
+.card:not([data-expanded="1"]) .card-head-actions > .expand-hint:first-child {
+  border-radius: 999px;
+}
+.card[data-expanded="1"] .card-head-actions > .collapse-btn {
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
+}
+.card[data-expanded="1"] .card-head-actions > .collapse-btn:first-child,
+.card[data-expanded="1"] .card-head-actions > .expand-hint + .collapse-btn {
+  border-radius: 999px;
+}
+.card[data-expanded="1"] .card-head-actions > .btn:not(.collapse-btn) + .expand-hint + .collapse-btn,
+.card[data-expanded="1"] .card-head-actions > .dd-wrap + .expand-hint + .collapse-btn {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
 }
 .card-title {
   font-family: var(--font-display);
@@ -2293,10 +2441,24 @@ html[data-paused="1"] .cadence-eq i { animation-play-state: paused; opacity: 0.5
   gap: 12px;
   flex-wrap: wrap;
 }
+.settings-title-block {
+  padding: 6px 2px 4px;
+}
 .settings-title {
-  font-size: clamp(22px, 4vw, 26px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: clamp(28px, 3.2vw, 34px);
+  font-weight: 760;
+  letter-spacing: -0.032em;
+  line-height: 1.1;
+  color: var(--ink-1);
+}
+.profile-inline-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.profile-inline-row .field-wrap {
+  flex: 1 1 240px;
 }
 .brand-head-left {
   display: flex;
@@ -2509,11 +2671,13 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   padding: 7px 11px;
 }
 .modal-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  align-items: start;
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+}
+.modal-actions > .btn {
+  flex: 1 1 0;
 }
 
 /* ── Top-Center Auto-Adapting Notifications (|center_x - viewport_w/2| <= 4px) ── */
@@ -2618,109 +2782,235 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   transform: translateY(0) scale(1);
 }
 
-/* ── Notification Center Panel / Sheet ── */
+/* ── Material 3 Expressive Notification Shade (Pop-Down Spring + Auto-Close on Cursor Leave) ── */
 .notif-panel {
   position: fixed;
-  top: calc(var(--topbar-bottom, 76px) + 8px);
-  right: max(16px, calc((100vw - 1560px) / 2 + 16px));
-  width: min(410px, calc(100% - 24px));
-  max-height: min(540px, calc(100vh - var(--topbar-bottom, 76px) - 24px));
-  z-index: 135;
+  top: var(--notif-top, 112px);
+  right: var(--notif-right, 24px);
+  width: min(416px, calc(100vw - 24px));
+  max-height: min(560px, calc(100vh - var(--notif-top, 112px) - 20px));
+  z-index: 155;
   background: var(--surface);
   border: 1px solid var(--outline-strong);
-  border-radius: 24px;
-  padding: 14px;
+  border-radius: 26px;
+  padding: 15px;
   box-shadow: var(--elevated-shadow);
-  display: none;
+  display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
+  transform-origin: top right;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-10px) scale(0.95);
+  transition:
+    opacity 160ms var(--e-out),
+    transform 180ms var(--e-out),
+    visibility 0s linear 180ms;
 }
 .notif-panel[data-open="1"] {
-  display: flex;
-  animation: drawerReveal 200ms var(--spring-default-effects);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 220ms var(--e-in),
+    transform 340ms var(--spring-fast-spatial),
+    visibility 0s;
 }
 .notif-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
 .notif-title-wrap {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
+.notif-head-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  color: var(--ink-1);
+}
+.notif-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.notif-head-btn {
+  position: relative;
+  overflow: hidden;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--m3-surf-high);
+  color: var(--ink-2);
+  font-size: 11.2px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    border-radius 220ms var(--spring-fast-spatial),
+    transform 140ms var(--press),
+    color 140ms var(--e-std);
+}
+.notif-head-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.notif-head-btn:hover { color: var(--ink-1); }
+.notif-head-btn:hover::before { opacity: 0.08; }
+.notif-head-btn:active::before { opacity: 0.12; }
+.notif-head-btn:active { border-radius: 12px; transform: scale(0.95); }
+.notif-head-btn:first-child { border-radius: 15px 6px 6px 15px; }
+.notif-head-btn:last-child  { border-radius: 6px 15px 15px 6px; width: 30px; padding: 0; }
+
+/* Full-width M3E Segmented Filter strictly for All | Account | System */
+.notif-seg-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+}
+.notif-seg-group .conn-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 580;
+}
+.notif-seg-count {
+  font-size: 10.6px;
+  opacity: 0.72;
+  font-weight: 660;
+}
+
+/* M3 Expressive Connected Notification Stack (20px outer / 6px inner) */
 .notif-list {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-height: 60px;
+  gap: 3px;
+  min-height: 72px;
   padding-right: 2px;
 }
 .notif-item {
+  position: relative;
+  overflow: hidden;
   background: var(--surface-high);
-  border: 1px solid var(--outline);
-  border-radius: 16px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  transition: background 150ms var(--e-std), border-color 150ms var(--e-std);
+  border: 0;
+  border-radius: 6px;
+  padding: 12px 13px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: start;
+  transition:
+    border-radius 240ms var(--spring-fast-spatial),
+    background 150ms var(--e-std);
 }
-.notif-item[data-unread="1"] {
-  border-color: var(--info-border);
+.notif-item:first-child { border-radius: 20px 20px 6px 6px; }
+.notif-item:last-child  { border-radius: 6px 6px 20px 20px; }
+.notif-item:only-child  { border-radius: 20px; }
+.notif-item:hover {
+  border-radius: 16px;
   background: var(--surface-highest);
 }
-.notif-item-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+.notif-item[data-unread="1"] {
+  background: var(--m3-surf-high);
 }
+.notif-ico-disc {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--info-tonal);
+  color: var(--info);
+}
+.notif-ico-disc.pos  { background: var(--pos-tonal); color: var(--pos); }
+.notif-ico-disc.warn { background: var(--warn-tonal); color: var(--warn); }
+.notif-ico-disc.neg  { background: var(--neg-tonal); color: var(--neg); }
 .notif-item-main {
   min-width: 0;
-  flex: 1 1 180px;
   cursor: pointer;
   text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .notif-item-title {
-  font-size: 12.2px;
+  font-size: 12.6px;
   font-weight: 660;
   color: var(--ink-1);
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 7px;
+  line-height: 1.3;
+}
+.notif-unread-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--info);
+  flex-shrink: 0;
 }
 .notif-item-body {
-  font-size: 11.4px;
+  font-size: 11.7px;
   color: var(--ink-2);
-  margin-top: 2px;
-  line-height: 1.38;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.notif-item-foot {
+.notif-item-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  margin-top: 3px;
+  font-size: 10.6px;
   color: var(--ink-3);
 }
+.notif-cat-tag {
+  font-weight: 640;
+  color: var(--ink-2);
+}
+.notif-item-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
 .notif-mini-btn {
+  position: relative;
+  overflow: hidden;
   min-height: 26px;
+  min-width: 26px;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 600;
-  background: var(--surface-low);
-  color: var(--ink-2);
+  background: transparent;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 140ms var(--e-std), background 140ms var(--e-std);
 }
 .notif-mini-btn:hover {
-  background: var(--info-tonal);
-  color: var(--info);
+  background: var(--surface-low);
+  color: var(--ink-1);
 }
 
 /* ── Container Queries (Placed After Base Rules) ── */
@@ -2933,25 +3223,23 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     <div class="toast" id="toast" role="status">Saved</div>
   </div>
 
-  <!-- Notification Center Sheet -->
-  <aside class="notif-panel" id="notif-center-panel" data-open="0" role="dialog" aria-label="Notification Center">
+  <!-- Notification Center Shade (M3 Expressive Pop-Down, 2 Categories: Account & System, Cursor-Leave Auto-Close) -->
+  <aside class="notif-panel" id="notif-center-panel" data-open="0" role="dialog" aria-label="Notifications">
     <div class="notif-head">
       <div class="notif-title-wrap">
-        <strong class="card-title">Notifications</strong>
+        <strong class="notif-head-title">Notifications</strong>
         <span class="pill info num" id="notif-panel-count">0 unread</span>
       </div>
-      <div class="row-actions">
-        <button type="button" class="notif-mini-btn" id="btn-notif-read-all">Mark all read</button>
-        <button type="button" class="notif-mini-btn" id="btn-notif-clear-all">Clear all</button>
-        <button type="button" class="notif-mini-btn" id="btn-notif-close" aria-label="Close Notification Center">&times;</button>
+      <div class="notif-head-actions">
+        <button type="button" class="notif-head-btn" id="btn-notif-read-all">Mark read</button>
+        <button type="button" class="notif-head-btn" id="btn-notif-clear-all">Clear</button>
+        <button type="button" class="notif-head-btn" id="btn-notif-close" aria-label="Close Notifications">&times;</button>
       </div>
     </div>
-    <div class="conn-group xs" id="notif-filter-pills" role="group" aria-label="Notification category filter">
-      <button type="button" class="conn-btn" data-nf="all" data-on="1">All</button>
-      <button type="button" class="conn-btn" data-nf="unread" data-on="0">Unread</button>
-      <button type="button" class="conn-btn" data-nf="calibration" data-on="0">Calibration</button>
-      <button type="button" class="conn-btn" data-nf="account" data-on="0">Account</button>
-      <button type="button" class="conn-btn" data-nf="activity" data-on="0">Activity</button>
+    <div class="conn-group notif-seg-group" id="notif-filter-pills" role="group" aria-label="Notification category">
+      <button type="button" class="conn-btn" data-nf="all" data-on="1"><span>All</span> <span class="notif-seg-count num" id="nf-cnt-all"></span></button>
+      <button type="button" class="conn-btn" data-nf="account" data-on="0"><span>Account</span> <span class="notif-seg-count num" id="nf-cnt-account"></span></button>
+      <button type="button" class="conn-btn" data-nf="system" data-on="0"><span>System</span> <span class="notif-seg-count num" id="nf-cnt-system"></span></button>
     </div>
     <div class="notif-list" id="notif-list"></div>
   </aside>
@@ -2962,10 +3250,11 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     <!-- ═══════════════════════ OVERVIEW (8 DATA-ADAPTIVE IN-PLACE CARDS) ═══════════════════════ -->
     <div class="view-panel view-overview">
 
-      <!-- Clean Now-Style Header Row: Bigger Bold Greeting Left + True M3E 3-Icon Connected Group Right -->
+      <!-- Clean Now-Style Header Row: Bigger Bold Greeting + Calm Live Context Left | True M3E 3-Icon Connected Group Right -->
       <section class="ov-header" id="overview-greeting-bar">
         <div class="ov-greeting-wrap">
           <h1 class="greeting-headline" id="greeting-headline">Good morning</h1>
+          <p class="ov-now-sub" id="greeting-sub">Watching 9 Halal pairs quietly in the background</p>
         </div>
         <div class="m3e-action-group" role="group" aria-label="Workspace actions">
           <button type="button" class="m3e-seg" id="blur-btn" data-on="0" aria-label="Hide balances" title="Hide or show balances">
@@ -3769,17 +4058,22 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   <div class="view-panel view-settings">
     <div class="settings-wrap">
       <div class="settings-top-row">
-        <div class="settings-head-left">
-          <button type="button" class="btn btn-back-ov" id="back-overview-btn" aria-label="Return to Overview">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        <div class="m3e-back-group" role="group" aria-label="Back to Overview">
+          <button type="button" class="m3e-back-seg m3e-back-ico" id="back-overview-icon-btn" aria-label="Back to Overview" title="Back to Overview">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+          </button>
+          <button type="button" class="m3e-back-seg m3e-back-lbl" id="back-overview-btn" aria-label="Return to Overview">
             <span>Overview</span>
           </button>
-          <h1 class="display settings-title">Settings</h1>
         </div>
-        <div class="row-actions">
+        <div class="m3e-chip-group" aria-label="Connection status">
           <span class="pill info" id="v1-migrated-pill" hidden>Migrated from SBTA v1</span>
           <span class="pill" id="settings-env-pill">Not connected</span>
         </div>
+      </div>
+
+      <div class="settings-title-block">
+        <h1 class="display settings-title">Settings</h1>
       </div>
 
       <!-- Settings Card 0: Execution Control & Appearance (Moved cleanly from Overview bar) -->
@@ -3830,30 +4124,23 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         </div>
       </section>
 
-      <!-- Account Card 0: Profile & Live Calendar Sync -->
+      <!-- Settings Card 1: Profile (Clean, zero backend clock/calendar clutter) -->
       <section class="card" id="card-profile">
         <div class="card-head card-head-static">
           <div>
-            <h2 class="card-title">Profile &amp; Time Sync</h2>
-            <div class="card-sub">Personalize your Overview greeting synced live with your local clock, Gregorian calendar, and Lunar Hijri calendar.</div>
+            <h2 class="card-title">Profile</h2>
+            <div class="card-sub">Personalize your workspace greeting.</div>
           </div>
-          <span class="pill gold" id="settings-hijri-badge">1448 AH</span>
         </div>
-        <div class="form-grid-2">
+        <div class="profile-inline-row">
           <div class="field-wrap">
             <label class="field-label" for="inp-user-name">Your Name</label>
             <input class="field-input" id="inp-user-name" type="text" maxlength="48" autocomplete="name" placeholder="Enter your name">
           </div>
-          <div class="field-wrap">
-            <span class="field-label">Live Clock &amp; Calendar</span>
-            <div class="tonal-well muted-body num" id="settings-calendar-preview">Syncing local time and Lunar Hijri date...</div>
-          </div>
+          <button type="button" class="btn btn-filled" id="btn-save-user-name">Save Name</button>
         </div>
-        <div class="mini-row">
+        <div class="mini-row" style="margin-top:8px;">
           <span class="muted-caption" id="profile-name-status">Saved locally and synced across restarts.</span>
-          <div class="row-actions">
-            <button type="button" class="btn btn-filled" id="btn-save-user-name">Save Name</button>
-          </div>
         </div>
       </section>
 
@@ -3879,7 +4166,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
             </div>
             <div class="cal-box-sub" id="cal-status-summary">Paste and save your Binance API key below to verify Spot permissions, sync wallet balances, and calibrate Aras on live candles.</div>
           </div>
-          <div class="row-actions">
+          <div class="m3e-btn-group">
             <button type="button" class="btn btn-sm" id="btn-recalibrate" data-trigger-recalibrate="1">Recalibrate Now</button>
             <button type="button" class="btn btn-sm btn-tonal-neg" id="btn-disconnect-binance" hidden>Disconnect Key</button>
           </div>
@@ -3915,7 +4202,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         </div>
         <div class="ip-row">
           <div class="display num ip-display" id="ip-addr-val">Detecting...</div>
-          <div class="row-actions">
+          <div class="m3e-btn-group">
             <button type="button" class="btn" id="btn-copy-ip">Copy IP</button>
             <button type="button" class="btn btn-tonal-warn" id="btn-ack-ip" hidden>Acknowledge IP</button>
           </div>
@@ -3949,7 +4236,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
         </div>
         <div class="mini-row" style="margin-bottom:10px;">
           <span class="muted-caption" id="tg-hint-lbl">Credentials are encrypted locally and cleared from this form on save.</span>
-          <div class="row-actions">
+          <div class="m3e-btn-group">
             <button type="button" class="btn btn-sm btn-filled" id="btn-save-tg">Save Telegram</button>
             <button type="button" class="btn btn-sm" id="btn-test-tg">Send Test Alert</button>
           </div>
@@ -3999,7 +4286,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
               <div class="coin-cell-name">Encrypted Local Backup</div>
               <div class="muted-caption">Move learned state and monthly statements safely between computers</div>
             </div>
-            <div class="row-actions">
+            <div class="m3e-btn-group">
               <button type="button" class="btn btn-sm" id="btn-export-backup">Export Backup</button>
               <button type="button" class="btn btn-sm" id="btn-restore-backup">Restore Backup</button>
             </div>
@@ -4013,7 +4300,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
                 </div>
                 <div class="muted-caption" id="upd-summary">Verified automatic updates replace older files cleanly and keep saved records safe.</div>
               </div>
-              <div class="row-actions">
+              <div class="m3e-btn-group">
                 <button type="button" class="btn btn-sm" id="btn-check-update">Check for Updates</button>
                 <button type="button" class="btn btn-sm btn-filled" id="btn-download-update" hidden disabled style="display:none">Download Update</button>
                 <button type="button" class="btn btn-sm btn-filled" id="btn-install-update" hidden disabled style="display:none">Install &amp; Restart</button>
@@ -4042,7 +4329,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     <p class="modal-body">
       Confirming will arm real 1x Halal Spot orders on your Official Binance Live account using your calibrated protective floors, cash reserve target, and per-coin allocation cap. Margin, leverage, shorting, and withdrawals are strictly disabled.
     </p>
-    <div class="modal-actions">
+    <div class="modal-actions m3e-btn-group">
       <button type="button" class="btn" id="btn-cancel-live-activate">Cancel</button>
       <button type="button" class="btn btn-tonal-pos" id="btn-confirm-live-activate">Confirm &amp; Activate</button>
     </div>
@@ -4064,7 +4351,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
       <input class="field-input" id="inp-backup-passphrase" type="password" autocomplete="new-password" spellcheck="false" placeholder="Minimum 8 characters">
     </div>
     <div class="modal-error" id="backup-modal-error" hidden></div>
-    <div class="modal-actions">
+    <div class="modal-actions m3e-btn-group">
       <button type="button" class="btn" id="btn-cancel-backup-modal">Cancel</button>
       <button type="button" class="btn btn-filled" id="btn-submit-backup-modal">Continue</button>
     </div>
@@ -4697,57 +4984,111 @@ function deriveHijriOccasion(mNum, day) {
 }
 
 let bootLocalDateKey = '';
+const GREET_SESSION_SEED = Math.floor(Math.random() * 17);
+
+function pickTimeGreeting(hr, name, occasion, daySeed) {
+  const occ = String(occasion || '').toLowerCase();
+  if (occ.includes('eid')) {
+    return name ? `Eid Mubarak, ${name}` : 'Eid Mubarak';
+  }
+  if (occ === 'ramadan') {
+    const ramadanPool = [
+      name ? `Ramadan Mubarak, ${name}` : 'Ramadan Mubarak',
+      hr < 5 ? (name ? `Quiet Suhoor hours, ${name}` : 'Quiet Suhoor hours') : (name ? `Peaceful day, ${name}` : 'Peaceful day'),
+    ];
+    return ramadanPool[(daySeed + GREET_SESSION_SEED) % ramadanPool.length];
+  }
+
+  let pool;
+  if (hr >= 0 && hr < 4) {
+    pool = [
+      name ? `Night owl, ${name}` : 'Night owl',
+      name ? `Still up, ${name}?` : 'Still up?',
+      name ? `Quiet hours, ${name}` : 'Quiet hours',
+      name ? `Burning the midnight oil, ${name}` : 'Burning the midnight oil',
+    ];
+  } else if (hr >= 4 && hr < 6) {
+    pool = [
+      name ? `Early start, ${name}` : 'Early start',
+      name ? `Up before dawn, ${name}` : 'Up before dawn',
+      name ? `Quiet dawn, ${name}` : 'Quiet dawn',
+    ];
+  } else if (hr >= 6 && hr < 12) {
+    pool = [
+      name ? `Good morning, ${name}` : 'Good morning',
+      name ? `Fresh morning, ${name}` : 'Fresh morning',
+      name ? `Morning clarity, ${name}` : 'Morning clarity',
+      name ? `Ready for the day, ${name}` : 'Ready for the day',
+    ];
+  } else if (hr >= 12 && hr < 15) {
+    pool = [
+      name ? `Good afternoon, ${name}` : 'Good afternoon',
+      name ? `Steady midday, ${name}` : 'Steady midday',
+      name ? `Midday check-in, ${name}` : 'Midday check-in',
+    ];
+  } else if (hr >= 15 && hr < 18) {
+    pool = [
+      name ? `Good afternoon, ${name}` : 'Good afternoon',
+      name ? `Easy afternoon, ${name}` : 'Easy afternoon',
+      name ? `Smooth afternoon, ${name}` : 'Smooth afternoon',
+    ];
+  } else if (hr >= 18 && hr < 21) {
+    pool = [
+      name ? `Good evening, ${name}` : 'Good evening',
+      name ? `Calm evening, ${name}` : 'Calm evening',
+      name ? `Winding down, ${name}` : 'Winding down',
+    ];
+  } else {
+    pool = [
+      name ? `Getting late, ${name}` : 'Getting late',
+      name ? `Late night check, ${name}` : 'Late night check',
+      name ? `Quiet night ahead, ${name}` : 'Quiet night ahead',
+    ];
+  }
+  const bucket = Math.floor(hr / 3);
+  return pool[(daySeed + bucket + GREET_SESSION_SEED) % pool.length];
+}
+
+function buildNowContextLine() {
+  if (!state.apiKeyConnected && !state.seedDummyQa) {
+    return 'Connect your Binance Spot key in Settings to begin';
+  }
+  if (state.paused) {
+    return 'Orders paused \u00b7 Live market monitoring continues quietly';
+  }
+  const heldCount = (COINS || []).filter(c => c.group === 'held').length;
+  if (heldCount > 0) {
+    return `Monitoring ${heldCount} Halal Spot ${heldCount === 1 ? 'position' : 'positions'} \u00b7 Protective floors armed`;
+  }
+  return 'Watching 9 Halal Spot pairs \u00b7 Capital held calmly in cash';
+}
 
 function renderGreetingAndCalendars() {
   const now = new Date(Date.now() + (state.serverTimeOffsetMs || 0));
   const hr = now.getHours();
-  const salutation = hr >= 5 && hr < 12
-    ? 'Good morning'
-    : (hr >= 12 && hr < 17 ? 'Good afternoon' : 'Good evening');
   const trimmedName = sanitizeCopy(state.userName || '');
-  const greetTxt = trimmedName ? `${salutation}, ${trimmedName}` : salutation;
-
-  const hlEl = document.getElementById('greeting-headline');
-  if (hlEl && hlEl.textContent !== greetTxt) hlEl.textContent = greetTxt;
-
-  const inpSettingsName = document.getElementById('inp-user-name');
-  if (inpSettingsName && document.activeElement !== inpSettingsName) {
-    inpSettingsName.value = trimmedName;
-  }
-
-  const clockStr = fmtLocalClock(now.getTime());
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const gregStr = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
   const curDateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const daySeed = now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
 
-  // Use server hijri_calendar when on same local date; recompute immediately if midnight crossed
+  // Backend Hijri awareness runs silently for sacred occasions & Zakat Hawl (never exposed as raw clock/date UI)
   let hijri = state.hijriCalendar;
   if (!hijri || !hijri.formatted || (bootLocalDateKey && bootLocalDateKey !== curDateKey)) {
     hijri = computeLocalHijriFallback(now);
   }
   if (!bootLocalDateKey) bootLocalDateKey = curDateKey;
-
-  const hijriStr = sanitizeCopy(hijri.formatted || `${hijri.day || 1} ${hijri.month_name || 'Rajab'} ${hijri.year || 1448} AH`);
   const occasionStr = sanitizeCopy(hijri.occasion || '');
 
-  const clockPill = document.getElementById('live-clock-pill');
-  if (clockPill) clockPill.textContent = clockStr;
-  const gregPill = document.getElementById('live-gregorian-pill');
-  if (gregPill) gregPill.textContent = gregStr;
-  const hijriPill = document.getElementById('live-hijri-pill');
-  if (hijriPill) hijriPill.textContent = hijriStr;
-  const occPill = document.getElementById('live-hijri-occasion');
-  if (occPill) {
-    occPill.hidden = !occasionStr;
-    occPill.textContent = occasionStr;
-  }
+  const greetTxt = pickTimeGreeting(hr, trimmedName, occasionStr, daySeed);
+  const hlEl = document.getElementById('greeting-headline');
+  if (hlEl && hlEl.textContent !== greetTxt) hlEl.textContent = greetTxt;
 
-  const setHijriBadge = document.getElementById('settings-hijri-badge');
-  if (setHijriBadge) setHijriBadge.textContent = hijriStr;
-  const setPreview = document.getElementById('settings-calendar-preview');
-  if (setPreview) {
-    setPreview.textContent = `${clockStr} \u00b7 ${gregStr} \u00b7 ${hijriStr}${occasionStr ? ' (' + occasionStr + ')' : ''}`;
+  const subEl = document.getElementById('greeting-sub');
+  const subTxt = buildNowContextLine();
+  if (subEl && subEl.textContent !== subTxt) subEl.textContent = subTxt;
+
+  const inpSettingsName = document.getElementById('inp-user-name');
+  if (inpSettingsName && document.activeElement !== inpSettingsName) {
+    inpSettingsName.value = trimmedName;
   }
 }
 
@@ -5149,10 +5490,21 @@ function ensureClientFallbackNotification(dedupKey, category, severity, title, b
 function normalizeNotifCategory(cat, dedupKey) {
   const c = String(cat || '').toLowerCase();
   const d = String(dedupKey || '').toLowerCase();
-  if (c.includes('cal') || d.includes('cal')) return 'calibration';
-  if (c.includes('acc') || c.includes('key') || c.includes('ip') || c.includes('upd') || d.includes('binance') || d.includes('ip')) return 'account';
-  return 'activity';
+  // Strictly two clear categories: Account (keys, IP, Telegram, balances, trades, Zakat) vs System (Core, calibration, updates, engine)
+  if (
+    c.includes('acc') || c.includes('key') || c.includes('ip') || c.includes('trade') ||
+    c.includes('flow') || c.includes('bal') || c.includes('zakat') || c.includes('tg') ||
+    d.includes('binance') || d.includes('ip') || d.includes('flow') || d.includes('trade') || d.includes('fill')
+  ) {
+    return 'account';
+  }
+  return 'system';
 }
+
+const NOTIF_CAT_ICONS = {
+  account: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>',
+  system: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M2 12h3m14 0h3M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12"/></svg>'
+};
 
 function activeNotifications() {
   return (state.notifications || []).filter(n => !n.dismissed);
@@ -5161,6 +5513,12 @@ function activeNotifications() {
 function renderNotificationCenter() {
   const allActive = activeNotifications();
   const unreadCount = allActive.filter(n => !n.read).length;
+  const accountCount = allActive.filter(n => normalizeNotifCategory(n.category, n.dedup_key || n.dedupKey) === 'account').length;
+  const systemCount = allActive.length - accountCount;
+
+  if (!['all', 'account', 'system'].includes(state.notifFilter)) {
+    state.notifFilter = 'all';
+  }
 
   const badge = document.getElementById('notif-unread-badge');
   if (badge) {
@@ -5169,9 +5527,16 @@ function renderNotificationCenter() {
   }
   const panelCount = document.getElementById('notif-panel-count');
   if (panelCount) {
-    panelCount.textContent = unreadCount + ' unread';
+    panelCount.textContent = unreadCount > 0 ? `${unreadCount} unread` : 'All read';
     panelCount.className = unreadCount > 0 ? 'pill info num' : 'pill num';
   }
+
+  const cAll = document.getElementById('nf-cnt-all');
+  const cAcc = document.getElementById('nf-cnt-account');
+  const cSys = document.getElementById('nf-cnt-system');
+  if (cAll) cAll.textContent = allActive.length > 0 ? String(allActive.length) : '';
+  if (cAcc) cAcc.textContent = accountCount > 0 ? String(accountCount) : '';
+  if (cSys) cSys.textContent = systemCount > 0 ? String(systemCount) : '';
 
   document.querySelectorAll('#notif-filter-pills .conn-btn').forEach(b => {
     b.dataset.on = b.dataset.nf === state.notifFilter ? '1' : '0';
@@ -5182,12 +5547,11 @@ function renderNotificationCenter() {
 
   const filtered = allActive.filter(n => {
     if (state.notifFilter === 'all') return true;
-    if (state.notifFilter === 'unread') return !n.read;
     return normalizeNotifCategory(n.category, n.dedup_key || n.dedupKey) === state.notifFilter;
   });
 
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">All caught up</div><div class="empty-box-sub">No active notifications in this category.</div></div></div>`;
+    listEl.innerHTML = `<div class="empty-box" data-rkey="__empty__"><div class="empty-box-copy"><div class="empty-box-title">All caught up</div><div class="empty-box-sub">No ${state.notifFilter === 'all' ? '' : state.notifFilter + ' '}notifications right now.</div></div></div>`;
     return;
   }
   const staleEmpty = listEl.querySelector('[data-rkey="__empty__"]');
@@ -5204,30 +5568,31 @@ function renderNotificationCenter() {
       const unread = !n.read;
       const occ = Number(n.occurrences || 1);
       const sev = String(n.severity || 'info').toLowerCase();
-      const sevPillCls = n.resolved ? 'pos' : (sev === 'warn' || sev === 'warning' ? 'warn' : (sev === 'neg' || sev === 'error' || sev === 'critical' ? 'neg' : 'info'));
-      const catLbl = normalizeNotifCategory(n.category, dKey);
-      const catTitle = catLbl[0].toUpperCase() + catLbl.slice(1);
+      const toneCls = n.resolved ? 'pos' : (sev === 'warn' || sev === 'warning' ? 'warn' : (sev === 'neg' || sev === 'error' || sev === 'critical' ? 'neg' : 'info'));
+      const catKey = normalizeNotifCategory(n.category, dKey);
+      const catTitle = catKey === 'account' ? 'Account' : 'System';
       const ts = n.updated_at_utc || n.created_at_utc || n.updatedAtUtc || Date.now();
 
       el.className = 'notif-item';
       el.setAttribute('data-unread', unread ? '1' : '0');
       el.innerHTML = `
-        <div class="notif-item-top">
-          <button type="button" class="notif-item-main" data-notif-nav="1">
-            <div class="notif-item-title">
-              <span>${escHtml(n.title || 'System Update')}</span>
-              ${occ > 1 ? `<span class="pill num">${occ}&times;</span>` : ''}
-              ${n.resolved ? `<span class="pill pos">Resolved</span>` : `<span class="pill ${sevPillCls}">${escHtml(catTitle)}</span>`}
-            </div>
-            <div class="notif-item-body">${escHtml(n.body || '')}</div>
-          </button>
-          <button type="button" class="notif-mini-btn" data-notif-dismiss="1" aria-label="Dismiss notification">&times;</button>
-        </div>
-        <div class="notif-item-foot">
-          <span class="num">${escHtml(fmtLocalStamp(ts))}</span>
-          <div class="row-actions">
-            ${unread ? `<button type="button" class="notif-mini-btn" data-notif-read="1">Mark read</button>` : `<span class="muted-caption">Read</span>`}
+        <span class="notif-ico-disc ${toneCls}" aria-hidden="true">${NOTIF_CAT_ICONS[catKey]}</span>
+        <button type="button" class="notif-item-main" data-notif-nav="1">
+          <div class="notif-item-title">
+            ${unread ? '<span class="notif-unread-dot" aria-hidden="true"></span>' : ''}
+            <span>${escHtml(n.title || 'System Update')}</span>
           </div>
+          <div class="notif-item-body">${escHtml(n.body || '')}</div>
+          <div class="notif-item-meta">
+            <span class="notif-cat-tag">${escHtml(catTitle)}</span>
+            ${occ > 1 ? `<span>&middot;</span><span class="num">${occ}&times;</span>` : ''}
+            <span>&middot;</span>
+            <span class="num">${escHtml(fmtLocalStamp(ts))}</span>
+          </div>
+        </button>
+        <div class="notif-item-side">
+          <button type="button" class="notif-mini-btn" data-notif-dismiss="1" aria-label="Dismiss notification" title="Dismiss">&times;</button>
+          ${unread ? `<button type="button" class="notif-mini-btn" data-notif-read="1" title="Mark as read">Read</button>` : ''}
         </div>`;
 
       const navBtn = el.querySelector('[data-notif-nav]');
@@ -5295,8 +5660,44 @@ async function dispatchNotificationAction(action, id, dedupKey) {
   } catch (e) {}
 }
 
+let notifLeaveTimer = null;
+let notifIdleTimer = null;
+let notifPointerInside = false;
+
+function clearNotifAutoTimers() {
+  if (notifLeaveTimer) { clearTimeout(notifLeaveTimer); notifLeaveTimer = null; }
+  if (notifIdleTimer) { clearTimeout(notifIdleTimer); notifIdleTimer = null; }
+}
+
+function positionNotifPanel() {
+  const bell = document.getElementById('notif-bell-btn');
+  const root = document.documentElement;
+  if (bell && bell.offsetParent !== null) {
+    const r = bell.getBoundingClientRect();
+    const topPx = Math.max(54, Math.round(r.bottom + 8));
+    const rightPx = Math.max(12, Math.round(window.innerWidth - r.right - 68));
+    root.style.setProperty('--notif-top', topPx + 'px');
+    root.style.setProperty('--notif-right', rightPx + 'px');
+  } else {
+    root.style.setProperty('--notif-top', '54px');
+    root.style.setProperty('--notif-right', '18px');
+  }
+}
+
+function scheduleNotifAutoClose(delayMs) {
+  clearNotifAutoTimers();
+  if (!state.notifOpen || IS_SHOT) return;
+  notifLeaveTimer = setTimeout(() => {
+    notifLeaveTimer = null;
+    if (state.notifOpen && !notifPointerInside) {
+      closeNotifCenter();
+    }
+  }, delayMs);
+}
+
 function openNotifCenter() {
   updateTopbarBottomVar();
+  positionNotifPanel();
   closeAllDropdowns();
   if (typeof closeBrandPopover === 'function') closeBrandPopover();
   const calBanner = document.getElementById('cal-toast-banner');
@@ -5304,6 +5705,7 @@ function openNotifCenter() {
     dismissCalibrationBannerNow();
   }
   state.notifOpen = true;
+  clearNotifAutoTimers();
   const panel = document.getElementById('notif-center-panel');
   const bell = document.getElementById('notif-bell-btn');
   if (panel) panel.setAttribute('data-open', '1');
@@ -5312,9 +5714,18 @@ function openNotifCenter() {
     bell.setAttribute('data-on', '1');
   }
   renderNotificationCenter();
+  // If user glances at notifications and moves away without entering the sheet, fold closed after 4.5s
+  if (!IS_SHOT) {
+    notifIdleTimer = setTimeout(() => {
+      notifIdleTimer = null;
+      if (state.notifOpen && !notifPointerInside) closeNotifCenter();
+    }, 4500);
+  }
 }
 
 function closeNotifCenter() {
+  clearNotifAutoTimers();
+  notifPointerInside = false;
   state.notifOpen = false;
   const panel = document.getElementById('notif-center-panel');
   const bell = document.getElementById('notif-bell-btn');
@@ -8701,23 +9112,73 @@ document.getElementById('inp-user-name').addEventListener('keydown', e => {
   }
 });
 
-// Brand Build Version & Update Popover + Frameless Window Chrome IPC
+// Brand Build Version & Update Popover + Cursor-Leave Auto-Close + Frameless Window Chrome IPC
+let brandPopLeaveTimer = null;
+let brandPopInside = false;
+function clearBrandPopTimer() {
+  if (brandPopLeaveTimer) { clearTimeout(brandPopLeaveTimer); brandPopLeaveTimer = null; }
+}
 function openBrandPopover() {
   closeAllDropdowns();
   if (state.notifOpen) closeNotifCenter();
+  clearBrandPopTimer();
   state.brandPopOpen = true;
   const pop = document.getElementById('brand-version-popover');
   const btn = document.getElementById('brand-version-btn');
   if (pop) pop.setAttribute('data-open', '1');
   if (btn) btn.setAttribute('aria-expanded', 'true');
+  if (!IS_SHOT) {
+    brandPopLeaveTimer = setTimeout(() => {
+      if (state.brandPopOpen && !brandPopInside) closeBrandPopover();
+    }, 4500);
+  }
 }
 function closeBrandPopover() {
+  clearBrandPopTimer();
+  brandPopInside = false;
   state.brandPopOpen = false;
   const pop = document.getElementById('brand-version-popover');
   const btn = document.getElementById('brand-version-btn');
   if (pop) pop.setAttribute('data-open', '0');
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
+
+const notifPanelEl = document.getElementById('notif-center-panel');
+const notifBellEl = document.getElementById('notif-bell-btn');
+[notifPanelEl, notifBellEl].forEach(el => {
+  if (!el) return;
+  el.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'touch') return;
+    notifPointerInside = true;
+    clearNotifAutoTimers();
+  });
+  el.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'touch') return;
+    notifPointerInside = false;
+    if (state.notifOpen) scheduleNotifAutoClose(650);
+  });
+});
+
+const brandPopEl = document.getElementById('brand-version-popover');
+const brandBtnHoverEl = document.getElementById('brand-version-btn');
+[brandPopEl, brandBtnHoverEl].forEach(el => {
+  if (!el) return;
+  el.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'touch') return;
+    brandPopInside = true;
+    clearBrandPopTimer();
+  });
+  el.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'touch') return;
+    brandPopInside = false;
+    if (state.brandPopOpen && !IS_SHOT) {
+      clearBrandPopTimer();
+      brandPopLeaveTimer = setTimeout(() => {
+        if (state.brandPopOpen && !brandPopInside) closeBrandPopover();
+      }, 650);
+    }
+  });
+});
 
 function postWindowIpc(cmd) {
   try {
@@ -8800,6 +9261,8 @@ document.getElementById('top-venue-btn').addEventListener('click', () => {
 });
 document.getElementById('btn-banner-connect').addEventListener('click', () => jumpToExchangeKeys());
 document.getElementById('back-overview-btn').addEventListener('click', () => setView('overview'));
+const backIconBtn = document.getElementById('back-overview-icon-btn');
+if (backIconBtn) backIconBtn.addEventListener('click', () => setView('overview'));
 document.getElementById('btn-reset-card-order').addEventListener('click', () => resetCardOrder());
 
 wireSecurePauseButton();
@@ -9226,6 +9689,7 @@ function scheduleResponsiveRedraw() {
   resizeRaf = requestAnimationFrame(() => {
     resizeRaf = 0;
     updateTopbarBottomVar();
+    if (state.notifOpen) positionNotifPanel();
     renderPfVisuals();
     renderLearnCharts();
     renderZakat();
