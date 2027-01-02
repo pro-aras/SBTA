@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pure Rust + Bash packaging pipeline for SBTA v4.3.0.
+# Pure Rust + Bash packaging pipeline for SBTA v4.4.0.
 # Modes:
 #   ./packaging/build_packages.sh                       # Build local Linux .deb, .tar.gz, .zip
 #   ./packaging/build_packages.sh --install-local       # Also install into ~/.local/bin
@@ -95,10 +95,10 @@ sign_release_dir() {
   "version": "${VERSION}",
   "published_at_iso": "${now_iso}",
   "notes": [
-    "Redesigned floating navigation bar with compact phone and tablet layout, clean morning greeting without home edit clutter, and calm contextual back navigation under Account",
-    "Real equity history chart and live rolling forecast alignment curve built directly from saved account history and completed outcomes, plus seamless continuous scan motion",
-    "Automatic exchange fill deduplication, clearer separation between current session trades and archived history, and custom passphrase protection for encrypted backups",
-    "Upgraded core forecasting with heavy-tailed probability calibration, overlap-adjusted adaptive updates, and pruned unvalidated heuristic boosts"
+    "Frameless desktop shell with unified outer frame, Material 3 Expressive window and toolbar controls, clickable SBTA version popover, and clean Settings navigation",
+    "Redesigned equal-height Overview cards with subtle per-card tonal palettes across Dark and Light themes, icon-only expand controls, and smooth 2D responsive sizing across monitor, laptop, split, short, and narrow windows",
+    "Merged Holdings & Trades card with live scrollable fills table, integrated Spot Protection telemetry inside Live Activity, and internal scrollable tables replacing in-card overflow accordions",
+    "Continuous live Portfolio equity curve syncing on trades and price moves, refined 2-category Notification Center with cursor-leave auto-close, and clean press-and-hold execution control under Settings"
   ],
   "artifacts": [${arts}
   ]

@@ -1748,7 +1748,7 @@ mod tests {
     #[test]
     fn same_or_older_manifest_clears_stale_staged_meta_and_rejects_redownload() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        assert_eq!(APP_VERSION, "4.3.0");
+        assert_eq!(APP_VERSION, "4.4.0");
 
         let tmp = std::env::temp_dir().join(format!(
             "sbta_upd_redl_test_{}_{}",
@@ -1756,46 +1756,46 @@ mod tests {
             rand::random::<u32>()
         ));
         fs::create_dir_all(&tmp).expect("mkdir tmp");
-        let fake_pkg = tmp.join("sbta_4.3.0_amd64.deb");
+        let fake_pkg = tmp.join("sbta_4.4.0_amd64.deb");
         fs::write(&fake_pkg, b"dummy-pkg-bytes").expect("write dummy pkg");
 
         let store = SqliteStore::open_in_memory().expect("mem store");
 
-        // 1. Stale 4.2.0 staged metadata + older latest version resets cleanly on 4.3.0 boot/status.
-        set_meta_str(&store, "upd_latest_version", "4.2.0");
-        set_meta_str(&store, "upd_staged_version", "4.2.0");
+        // 1. Stale 4.3.0 staged metadata + older latest version resets cleanly on 4.4.0 boot/status.
+        set_meta_str(&store, "upd_latest_version", "4.3.0");
+        set_meta_str(&store, "upd_staged_version", "4.3.0");
         set_meta_str(&store, "upd_staged_artifact_path", &fake_pkg.display().to_string());
         set_meta_str(&store, "upd_staged_install_mode", "atomic_swap");
 
         let st_old = get_update_status(&store);
-        assert_eq!(st_old.current_version, "4.3.0");
-        assert_eq!(st_old.latest_version, "4.3.0");
+        assert_eq!(st_old.current_version, "4.4.0");
+        assert_eq!(st_old.latest_version, "4.4.0");
         assert!(!st_old.update_available);
         assert!(!st_old.ready_to_install);
         assert!(st_old.staged_version.is_empty());
-        assert_eq!(get_meta_str(&store, "upd_latest_version", ""), "4.3.0");
+        assert_eq!(get_meta_str(&store, "upd_latest_version", ""), "4.4.0");
         assert_eq!(get_meta_str(&store, "upd_staged_version", ""), "");
         assert_eq!(get_meta_str(&store, "upd_staged_artifact_path", ""), "");
         assert_eq!(get_meta_str(&store, "upd_staged_install_mode", ""), "");
 
-        // 2. Stale 4.3.0 staged metadata against a 4.3.0 manifest reports no update and clears staged meta.
+        // 2. Stale 4.4.0 staged metadata against a 4.4.0 manifest reports no update and clears staged meta.
         let seed_hex = hex::encode([11u8; 32]);
-        let signed_cur = sign_manifest_payload(test_payload("4.3.0"), &seed_hex).expect("sign 4.3.0");
+        let signed_cur = sign_manifest_payload(test_payload("4.4.0"), &seed_hex).expect("sign 4.4.0");
         std::env::set_var("SBTA_UPDATE_PUBKEY_HEX", &signed_cur.ed25519_pubkey_hex);
         set_meta_str(
             &store,
             "upd_signed_manifest_json",
             &serde_json::to_string(&signed_cur).expect("json"),
         );
-        set_meta_str(&store, "upd_latest_version", "4.3.0");
+        set_meta_str(&store, "upd_latest_version", "4.4.0");
         set_meta_str(&store, "upd_manifest_verified", "true");
-        set_meta_str(&store, "upd_staged_version", "4.3.0");
+        set_meta_str(&store, "upd_staged_version", "4.4.0");
         set_meta_str(&store, "upd_staged_artifact_path", &fake_pkg.display().to_string());
         set_meta_str(&store, "upd_staged_install_mode", "linux_deb_pkexec");
 
         let st_same = get_update_status(&store);
-        assert_eq!(st_same.current_version, "4.3.0");
-        assert_eq!(st_same.latest_version, "4.3.0");
+        assert_eq!(st_same.current_version, "4.4.0");
+        assert_eq!(st_same.latest_version, "4.4.0");
         assert!(!st_same.update_available);
         assert!(!st_same.ready_to_install);
         assert!(st_same.staged_version.is_empty());
@@ -1803,13 +1803,13 @@ mod tests {
         assert_eq!(get_meta_str(&store, "upd_staged_artifact_path", ""), "");
         assert_eq!(get_meta_str(&store, "upd_staged_install_mode", ""), "");
 
-        // 3. start_update_download rejects 4.3.0 manifest when running 4.3.0 and clears any staged meta.
-        set_meta_str(&store, "upd_staged_version", "4.3.0");
+        // 3. start_update_download rejects 4.4.0 manifest when running 4.4.0 and clears any staged meta.
+        set_meta_str(&store, "upd_staged_version", "4.4.0");
         set_meta_str(&store, "upd_staged_artifact_path", &fake_pkg.display().to_string());
         set_meta_str(&store, "upd_staged_install_mode", "atomic_swap");
         let store_arc = Arc::new(Mutex::new(store));
         let dl_err = start_update_download(tmp.clone(), Arc::clone(&store_arc), true)
-            .expect_err("must reject re-downloading 4.3.0");
+            .expect_err("must reject re-downloading 4.4.0");
         assert_eq!(dl_err, "SBTA is already up to date.");
         {
             let g = store_arc.lock().expect("lock");
@@ -1818,8 +1818,8 @@ mod tests {
             assert_eq!(get_meta_str(&g, "upd_staged_install_mode", ""), "");
         }
 
-        // 4. Older manifest (4.2.0) is also rejected by start_update_download.
-        let signed_old = sign_manifest_payload(test_payload("4.2.0"), &seed_hex).expect("sign 4.2.0");
+        // 4. Older manifest (4.3.0) is also rejected by start_update_download.
+        let signed_old = sign_manifest_payload(test_payload("4.3.0"), &seed_hex).expect("sign 4.3.0");
         {
             let g = store_arc.lock().expect("lock");
             set_meta_str(
@@ -1829,10 +1829,10 @@ mod tests {
             );
         }
         let dl_old_err = start_update_download(tmp.clone(), Arc::clone(&store_arc), true)
-            .expect_err("must reject downloading older 4.2.0");
+            .expect_err("must reject downloading older 4.3.0");
         assert_eq!(dl_old_err, "SBTA is already up to date.");
 
-        // 5. install_staged_update also rejects 4.3.0 on 4.3.0.
+        // 5. install_staged_update also rejects 4.4.0 on 4.4.0.
         {
             let g = store_arc.lock().expect("lock");
             set_meta_str(
@@ -1840,11 +1840,11 @@ mod tests {
                 "upd_signed_manifest_json",
                 &serde_json::to_string(&signed_cur).expect("json"),
             );
-            set_meta_str(&g, "upd_staged_version", "4.3.0");
+            set_meta_str(&g, "upd_staged_version", "4.4.0");
             set_meta_str(&g, "upd_staged_artifact_path", &fake_pkg.display().to_string());
             let aras = Aras::new("upd-test", 10_000_000, ArasConfig::default(), 1_796_000_000_000);
             let inst_err = install_staged_update(&tmp, &g, &aras, true, None)
-                .expect_err("must reject installing 4.3.0 on 4.3.0");
+                .expect_err("must reject installing 4.4.0 on 4.4.0");
             assert_eq!(inst_err, "SBTA is already up to date.");
             assert_eq!(get_meta_str(&g, "upd_staged_version", ""), "");
         }
@@ -1863,7 +1863,7 @@ mod tests {
         ));
         let pkg_stage = tmp.join("pkg_src");
         fs::create_dir_all(&pkg_stage).expect("mkdir pkg_src");
-        fs::write(pkg_stage.join("sbta-live"), b"#!/bin/sh\necho 4.4.0\n").expect("write bin");
+        fs::write(pkg_stage.join("sbta-live"), b"#!/bin/sh\necho 4.5.0\n").expect("write bin");
         let tar_path = tmp.join("sbta-linux-x64.tar.gz");
         let st = Command::new("tar")
             .args(["-C"])
@@ -1877,7 +1877,7 @@ mod tests {
         let tar_bytes = fs::read(&tar_path).expect("read tar");
         let tar_sha = sha256_hex(&tar_bytes);
 
-        let mut payload = test_payload("4.4.0");
+        let mut payload = test_payload("4.5.0");
         for a in &mut payload.artifacts {
             if a.format == "tar.gz" {
                 a.sha256 = tar_sha.clone();
@@ -1885,7 +1885,7 @@ mod tests {
             }
         }
         let seed_hex = hex::encode([13u8; 32]);
-        let signed = sign_manifest_payload(payload, &seed_hex).expect("sign 4.4.0");
+        let signed = sign_manifest_payload(payload, &seed_hex).expect("sign 4.5.0");
         std::env::set_var("SBTA_UPDATE_PUBKEY_HEX", &signed.ed25519_pubkey_hex);
 
         let store = SqliteStore::open_in_memory().expect("mem store");
@@ -1894,9 +1894,9 @@ mod tests {
             "upd_signed_manifest_json",
             &serde_json::to_string(&signed).expect("json"),
         );
-        set_meta_str(&store, "upd_latest_version", "4.4.0");
+        set_meta_str(&store, "upd_latest_version", "4.5.0");
         set_meta_str(&store, "upd_manifest_verified", "true");
-        set_meta_str(&store, "upd_staged_version", "4.4.0");
+        set_meta_str(&store, "upd_staged_version", "4.5.0");
         set_meta_str(&store, "upd_staged_artifact_path", &tar_path.display().to_string());
         set_meta_str(&store, "upd_staged_install_mode", "atomic_swap");
 
@@ -1905,12 +1905,12 @@ mod tests {
         assert!(pre.ready_to_install);
 
         let target_exe = tmp.join("installed-sbta-live");
-        fs::write(&target_exe, b"old-4.3.0").expect("write old exe");
+        fs::write(&target_exe, b"old-4.4.0").expect("write old exe");
         let aras = Aras::new("upd-swap-test", 10_000_000, ArasConfig::default(), 1_796_000_000_000);
         let (res, plan) =
             install_staged_update(&tmp, &store, &aras, true, Some(&target_exe)).expect("install");
         assert!(res.ok);
-        assert_eq!(res.new_version, "4.4.0");
+        assert_eq!(res.new_version, "4.5.0");
         assert_eq!(plan, Some(RelaunchPlan::SelfRelaunch));
         assert_eq!(get_meta_str(&store, "upd_staged_version", ""), "");
         assert_eq!(get_meta_str(&store, "upd_staged_artifact_path", ""), "");
