@@ -57,18 +57,24 @@
   --topbar-bottom: 76px;
 }
 
-/* Dark tonal surface system (minimal mostly-black obsidian baseline, luma < 36, |G-B| < 7) */
+/* Dark tonal surface system (OpenCode-style outer frame + internal obsidian workspace square) */
 html[data-theme="dark"] {
-  --bg: #08080B;
-  --surface-low: #0E0F13;
-  --surface: #131419;
-  --surface-high: #1A1B22;
-  --surface-highest: #22242D;
+  --chrome-bg: #050507;
+  --frame-outline: rgba(255, 255, 255, 0.088);
+  --bg: #0B0C10;
+  --surface-low: #101117;
+  --surface: #14151C;
+  --surface-high: #1B1D26;
+  --surface-highest: #232632;
+  /* True Material 3 Expressive tonal roles */
+  --m3-surf-high: #1D1F29;
+  --m3-sec-cont: #283652;
+  --m3-on-sec-cont: #D4E4FF;
   --outline: rgba(255, 255, 255, 0.084);
   --outline-strong: rgba(255, 255, 255, 0.17);
   --toolbar-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 4px 18px rgba(0, 0, 0, 0.28);
-  --elevated-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --elevated-shadow: 0 18px 42px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   /* Ink tokens (>= 4.5:1 contrast across all dark tonal containers) */
   --ink-1: #F4F5F8;
   --ink-2: #B9BCC7;
@@ -109,13 +115,19 @@ html[data-theme="dark"] {
   --backdrop: rgba(4, 5, 8, 0.72);
 }
 
-/* Crisp Daylight tonal surface system (luma > 215, zero glow/bloom, >= 4.5:1 ink & >= 3:1 chart) */
+/* Crisp Daylight tonal surface system (OpenCode-style platinum outer frame + internal paper workspace) */
 html[data-theme="light"] {
-  --bg: #F4F6FC;
-  --surface-low: #EBEEF6;
+  --chrome-bg: #E3E7F0;
+  --frame-outline: rgba(15, 23, 42, 0.11);
+  --bg: #F5F7FC;
+  --surface-low: #ECEFF7;
   --surface: #FFFFFF;
-  --surface-high: #EEF1F8;
-  --surface-highest: #E3E8F4;
+  --surface-high: #EDF0F8;
+  --surface-highest: #E2E7F3;
+  /* True Material 3 Expressive tonal roles */
+  --m3-surf-high: #E4E9F4;
+  --m3-sec-cont: #D4E3FF;
+  --m3-on-sec-cont: #0D2D66;
   --outline: rgba(15, 23, 42, 0.095);
   --outline-strong: rgba(15, 23, 42, 0.19);
   --toolbar-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96);
@@ -171,14 +183,14 @@ html[data-theme="light"] {
 ::-webkit-scrollbar-thumb { background: var(--outline-strong); border-radius: 999px; }
 
 html, body {
-  min-height: 100%;
-  background: var(--bg);
+  height: 100%;
+  background: var(--chrome-bg);
   color: var(--ink-1);
   font-family: var(--font-ui);
   font-size: 13.4px;
   line-height: 1.42;
   -webkit-font-smoothing: antialiased;
-  overflow-x: clip;
+  overflow: hidden;
 }
 
 html[data-shot="1"] *, html[data-shot="1"] *::before, html[data-shot="1"] *::after {
@@ -278,136 +290,364 @@ html[data-paused="1"] .wavy-flow { animation-play-state: paused; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .topbar, .notif-panel, .dd-menu, .cal-toast-card, .toast, .modal-backdrop {
+  .brand-popover, .notif-panel, .dd-menu, .cal-toast-card, .toast, .modal-backdrop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-  }
-  .topbar {
-    background: var(--surface-high) !important;
   }
 }
 
 @media (prefers-contrast: more) {
-  .topbar, .card, .notif-panel, .dd-menu, .modal-card {
+  .app-viewport, .card, .brand-popover, .notif-panel, .dd-menu, .modal-card {
     border-color: var(--outline-strong) !important;
   }
-  .topbar {
-    background: var(--surface-high) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
 }
 
-/* ── Auto-Resizing Floating Capsule Top Toolbar ── */
-.topbar-shell {
-  position: sticky;
-  top: 10px;
-  z-index: 70;
-  max-width: 1560px;
-  margin: 10px auto 0;
-  padding: 0 16px;
-}
-
-.topbar {
-  min-height: 54px;
-  padding: 5px 8px 5px 12px;
-  border-radius: 999px;
-  background: var(--glass-bg);
-  border: 1px solid var(--outline);
-  box-shadow: var(--toolbar-shadow), inset 0 1px 0 var(--spec-rim);
-  backdrop-filter: blur(22px) saturate(1.45);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+/* ── Unified OpenCode-Style Outer Window Chrome & Internal Rounded Workspace Square ── */
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  transition: border-radius var(--dur-fast-spatial) var(--spring-fast-spatial);
+  flex-direction: column;
+  background: var(--chrome-bg);
+  padding: 0 7px 7px 7px;
+  overflow: hidden;
+}
+html[data-maximized="1"] .app-shell {
+  padding: 0 4px 4px 4px;
 }
 
-.tb-left, .tb-right, .tb-utility {
+/* Frameless 8-Way Native Window Resize Edges (invisible 5px borders / 10px corners) */
+.win-resize {
+  position: fixed;
+  z-index: 200;
+  background: transparent;
+}
+html[data-maximized="1"] .win-resize { display: none; }
+.win-resize[data-dir="n"]  { top: 0; left: 10px; right: 10px; height: 4px; cursor: ns-resize; }
+.win-resize[data-dir="s"]  { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.win-resize[data-dir="w"]  { top: 10px; bottom: 10px; left: 0; width: 5px; cursor: ew-resize; }
+.win-resize[data-dir="e"]  { top: 10px; bottom: 10px; right: 0; width: 5px; cursor: ew-resize; }
+.win-resize[data-dir="nw"] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.win-resize[data-dir="ne"] { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.win-resize[data-dir="sw"] { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.win-resize[data-dir="se"] { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+
+.win-bar {
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 0 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.win-bar-left {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  justify-self: start;
 }
-
-.tb-center {
+.win-bar-center {
   display: flex;
   align-items: center;
   justify-content: center;
   min-width: 0;
-  flex: 0 1 auto;
+  justify-self: center;
+}
+.win-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  justify-self: end;
 }
 
-.brand-wrap {
+/* Interactive SBTA Brand + Build Popover Trigger (AGY / OpenCode pattern) */
+.brand-trigger {
+  position: relative;
+  overflow: visible;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  color: var(--ink-1);
+  transition:
+    border-radius var(--dur-fast-spatial) var(--spring-fast-spatial),
+    transform 160ms var(--press);
 }
+.brand-trigger::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--e-std);
+}
+.brand-trigger:hover::before { opacity: 0.08; }
+.brand-trigger:focus-visible::before { opacity: 0.10; }
+.brand-trigger:active::before,
+.brand-trigger[aria-expanded="true"]::before { opacity: 0.11; }
+.brand-trigger:active { transform: scale(0.97); border-radius: 14px; }
+
 .brand-logo {
-  width: 30px;
-  height: 30px;
+  width: 21px;
+  height: 21px;
   object-fit: contain;
+  border-radius: 5px;
+  flex-shrink: 0;
 }
 .brand-name {
   font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 13.8px;
+  font-weight: 740;
   letter-spacing: -0.02em;
+  color: var(--ink-1);
 }
-
-/* Sculpted Tonal Status Chip (>= 44x44px tap target in topbar) */
-.tonal-chip {
-  position: relative;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--warn-tonal);
-  color: var(--warn);
-  transition:
-    border-radius var(--dur-fast-spatial) var(--spring-fast-spatial),
-    transform 160ms var(--press),
-    background 180ms var(--e-std),
-    color 180ms var(--e-std);
-}
-.tonal-chip:active {
-  border-radius: 13px;
-  transform: translateY(1.5px) scale(0.98);
-}
-.tonal-chip.status-unconnected { background: var(--surface-highest); color: var(--ink-2); }
-.tonal-chip.status-testnet-paused { background: var(--warn-tonal); color: var(--warn); }
-.tonal-chip.status-testnet-active { background: var(--info-tonal); color: var(--info); }
-.tonal-chip.status-live-paused { background: var(--warn-tonal); color: var(--warn); }
-.tonal-chip.status-live-active { background: var(--pos-tonal); color: var(--pos); }
-
-.status-dot {
+.brand-upd-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--pos);
+  box-shadow: 0 0 0 2px var(--chrome-bg);
   flex-shrink: 0;
 }
+.brand-upd-chip {
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pos-tonal);
+  color: var(--pos);
+  font-size: 10.4px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
 
-.ticker-chip {
-  min-height: 36px;
-  padding: 4px 12px;
+/* Brand Build Version & Update Popover */
+.brand-popover {
+  position: fixed;
+  top: 46px;
+  left: 10px;
+  width: min(296px, calc(100vw - 20px));
+  z-index: 165;
+  background: var(--surface);
+  border: 1px solid var(--outline-strong);
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: var(--elevated-shadow);
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  transform-origin: top left;
+}
+.brand-popover[data-open="1"] {
+  display: flex;
+  animation: drawerReveal 190ms var(--e-in);
+}
+.brand-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-pop-logo {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.brand-pop-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.brand-pop-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 740;
+  color: var(--ink-1);
+}
+.brand-pop-ver {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-highest);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 660;
+}
+.brand-pop-sub {
+  font-size: 11.4px;
+  color: var(--ink-3);
+  margin-top: 1px;
+}
+.brand-pop-upd {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--m3-surf-high);
+  color: var(--ink-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition:
+    border-radius var(--dur-fast-spatial) var(--spring-fast-spatial),
+    transform 150ms var(--press);
+}
+.brand-pop-upd::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.brand-pop-upd:hover::before { opacity: 0.08; }
+.brand-pop-upd:active::before { opacity: 0.12; }
+.brand-pop-upd:active { transform: scale(0.985); border-radius: 18px; }
+.brand-pop-upd[data-has-update="1"] {
+  background: var(--pos-tonal);
+  color: var(--pos);
+}
+.brand-pop-upd-title {
+  font-size: 12.4px;
+  font-weight: 680;
+  line-height: 1.25;
+}
+.brand-pop-upd-sub {
+  font-size: 11px;
+  opacity: 0.82;
+  margin-top: 2px;
+}
+
+/* Center Top-Bar Live Operational Status Pill (Green = Active, Red = Paused; zero literal "Status" word) */
+.win-status-pill {
+  position: relative;
+  overflow: hidden;
+  height: 28px;
+  padding: 0 12px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-2);
-  background: var(--surface-highest);
+  font-weight: 640;
+  letter-spacing: -0.005em;
   white-space: nowrap;
+  background: var(--neg-tonal);
+  color: var(--neg);
+  transition:
+    background 200ms var(--e-std),
+    color 200ms var(--e-std),
+    transform 150ms var(--press),
+    border-radius var(--dur-fast-spatial) var(--spring-fast-spatial);
+}
+.win-status-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.win-status-pill:hover::before { opacity: 0.08; }
+.win-status-pill:active::before { opacity: 0.12; }
+.win-status-pill:active { transform: scale(0.97); border-radius: 10px; }
+.win-status-pill.status-active {
+  background: var(--pos-tonal);
+  color: var(--pos);
+}
+.win-status-pill.status-paused {
+  background: var(--neg-tonal);
+  color: var(--neg);
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  position: relative;
+  flex-shrink: 0;
+}
+.win-status-pill.status-active .status-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  opacity: 0.4;
+  animation: pulseRing 2.4s ease-out infinite;
+}
+
+/* Native Desktop Window Action Controls (Minimize, Maximize/Restore, Close) */
+.win-btn {
+  position: relative;
+  overflow: hidden;
+  width: 34px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+  transition:
+    color 120ms var(--e-std),
+    background 120ms var(--e-std),
+    transform 140ms var(--press);
+}
+.win-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.win-btn:hover { color: var(--ink-1); }
+.win-btn:hover::before { opacity: 0.09; }
+.win-btn:active::before { opacity: 0.14; }
+.win-btn:active { transform: scale(0.94); }
+.win-btn-close:hover {
+  background: #DC2626;
+  color: #FFFFFF;
+}
+.win-btn-close:hover::before { opacity: 0; }
+.win-btn-close:active {
+  background: #B91C1C;
+  color: #FFFFFF;
+}
+.win-max-restore-ico { display: none; }
+html[data-maximized="1"] .win-max-open-ico { display: none; }
+html[data-maximized="1"] .win-max-restore-ico { display: block; }
+
+/* Internal Rounded Workspace Square (Everything lives inside this outlined surface, OpenCode-style) */
+.app-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: clip;
+  background: var(--bg);
+  border-radius: 14px;
+  border: 1px solid var(--frame-outline);
+  box-shadow: inset 0 1px 0 var(--spec-rim);
+  position: relative;
 }
 
 .pulse-dot {
@@ -429,22 +669,22 @@ html[data-theme="dark"] .pulse-dot::after {
   animation: pulseRing 2.4s ease-out infinite;
 }
 
-/* Sculpted Stadium Pill Buttons (active corner morphing + tactile press spring) */
+/* Sculpted M3 Expressive Buttons (state layers + active corner morph + tactile press spring) */
 .btn {
   position: relative;
   overflow: hidden;
-  min-height: 38px;
-  padding: 6px 15px;
+  min-height: 40px;
+  padding: 6px 16px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  font-size: 12.4px;
-  font-weight: 600;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 580;
   white-space: nowrap;
   max-width: 100%;
-  background: var(--surface-highest);
+  background: var(--m3-surf-high);
   color: var(--ink-1);
   user-select: none;
   transition:
@@ -453,43 +693,42 @@ html[data-theme="dark"] .pulse-dot::after {
     background var(--dur-fast-effects) var(--spring-fast-effects),
     color var(--dur-fast-effects) var(--spring-fast-effects);
 }
-.btn:hover:not(:disabled) { filter: brightness(1.05); }
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.btn:hover:not(:disabled)::before { opacity: 0.08; }
+.btn:focus-visible::before { opacity: 0.10; }
+.btn:active:not(:disabled)::before { opacity: 0.12; }
 .btn:active:not(:disabled) {
-  border-radius: 13px;
-  transform: translateY(1.5px) scale(0.978);
-}
-
-.topbar .btn {
-  min-height: 44px;
-  min-width: 44px;
-}
-
-.btn-icon-only {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
+  border-radius: 12px;
+  transform: translateY(1px) scale(0.975);
 }
 
 .btn-filled { background: var(--btn-fill); color: var(--btn-fill-ink); }
 .btn-tonal-pos { background: var(--pos-tonal); color: var(--pos); }
 .btn-tonal-neg { background: var(--neg-tonal); color: var(--neg); }
-.btn-tonal-info { background: var(--info-tonal); color: var(--info); }
+.btn-tonal-info { background: var(--m3-sec-cont); color: var(--m3-on-sec-cont); }
 .btn-tonal-warn { background: var(--warn-tonal); color: var(--warn); }
-.btn-sm { min-height: 32px; padding: 4px 12px; font-size: 11.5px; }
+.btn-sm { min-height: 34px; padding: 4px 13px; font-size: 11.8px; }
 
-/* Secure Press-and-Hold Pause Button */
+/* Secure Press-and-Hold Pause Button (Now cleanly housed in Settings -> Execution & Appearance) */
 .btn-secure-pause {
   position: relative;
   isolation: isolate;
+  min-width: 136px;
 }
 .pause-hold-fill {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--warn);
-  opacity: 0.28;
+  background: var(--neg);
+  opacity: 0.24;
   transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
@@ -497,7 +736,7 @@ html[data-theme="dark"] .pulse-dot::after {
 }
 html[data-paused="1"] .pause-hold-fill {
   background: var(--pos);
-  opacity: 0.30;
+  opacity: 0.28;
 }
 .btn-secure-pause.is-holding .pause-hold-fill {
   transform: scaleX(1);
@@ -518,6 +757,94 @@ html[data-paused="1"] .pause-hold-fill {
   transition: stroke-dashoffset 950ms linear;
 }
 
+/* ── TRUE Material 3 Expressive Connected Action Group (Hide + Notifications + Settings) ── */
+.m3e-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.m3e-seg {
+  position: relative;
+  overflow: hidden;
+  height: 44px;
+  min-width: 46px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--m3-surf-high);
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 580;
+  letter-spacing: 0.005em;
+  border-radius: 6px;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    border-radius 260ms var(--spring-fast-spatial),
+    padding-inline 240ms var(--spring-fast-spatial),
+    transform 170ms var(--press),
+    background 160ms var(--e-std),
+    color 160ms var(--e-std);
+}
+.m3e-seg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.m3e-seg:hover::before { opacity: 0.08; }
+.m3e-seg:focus-visible::before { opacity: 0.10; }
+.m3e-seg:active::before { opacity: 0.12; }
+
+/* Connected outer capsule / inner 6px tight corners */
+.m3e-seg:first-child { border-radius: 22px 6px 6px 22px; }
+.m3e-seg:last-child  { border-radius: 6px 22px 22px 6px; }
+.m3e-seg:only-child  { border-radius: 22px; }
+.m3e-seg-settings {
+  padding: 0 18px 0 14px;
+}
+
+/* Expressive shape morph on press: corners soften inward and neighbors respond */
+.m3e-seg:active {
+  border-radius: 14px;
+  transform: scale(0.96);
+}
+.m3e-seg:first-child:active { border-radius: 18px 14px 14px 18px; }
+.m3e-seg:last-child:active  { border-radius: 14px 18px 18px 14px; }
+
+/* Expressive shape morph on active/selected state (Hide active / Notifications open -> full pill + M3 Secondary Container) */
+.m3e-seg[data-on="1"] {
+  border-radius: 22px !important;
+  background: var(--m3-sec-cont);
+  color: var(--m3-on-sec-cont);
+}
+.m3e-seg[data-on="1"]:active {
+  border-radius: 14px !important;
+}
+
+/* Neighbor responsiveness when a sibling in the connected group is pressed */
+.m3e-action-group:has(.m3e-seg:nth-child(1):active) .m3e-seg:nth-child(2),
+.m3e-action-group:has(.m3e-seg:nth-child(3):active) .m3e-seg:nth-child(2) {
+  transform: scaleX(0.97);
+}
+.m3e-action-group:has(.m3e-seg:nth-child(2):active) .m3e-seg:nth-child(1),
+.m3e-action-group:has(.m3e-seg:nth-child(2):active) .m3e-seg:nth-child(3) {
+  transform: scaleX(0.975);
+}
+
+/* Hide Eye / Eye-Off icon toggle */
+.blur-ico-off { display: none; }
+html[data-blur="1"] .blur-ico-on { display: none; }
+html[data-blur="1"] .blur-ico-off { display: block; }
+
 /* Notification Bell & Unread Badge */
 .notif-bell-btn {
   position: relative;
@@ -525,28 +852,35 @@ html[data-paused="1"] .pause-hold-fill {
 }
 .notif-badge {
   position: absolute;
-  top: 4px;
-  right: 3px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  top: 5px;
+  right: 5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4.5px;
   border-radius: 999px;
   background: var(--info);
   color: #FFFFFF;
-  font-size: 10.2px;
-  font-weight: 700;
+  font-size: 9.8px;
+  font-weight: 740;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
 }
 html[data-theme="dark"] .notif-badge {
   background: var(--info);
   color: #080A10;
 }
+.settings-upd-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pos);
+  flex-shrink: 0;
+}
 
-/* Connected Segmented Button Groups (inner 8px / outer pill 999px + active corner morph) */
+/* Connected Segmented Button Groups (M3 Expressive: 2px gap, 6px inner / 20px outer -> active full pill) */
 .conn-group {
   display: inline-flex;
   align-items: center;
@@ -560,162 +894,110 @@ html[data-theme="dark"] .notif-badge {
 .conn-btn {
   position: relative;
   overflow: hidden;
-  min-height: 34px;
-  padding: 4px 12px;
+  min-height: 40px;
+  padding: 6px 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  font-size: 11.8px;
+  gap: 6px;
+  font-size: 12.6px;
   font-weight: 560;
   color: var(--ink-2);
-  background: var(--surface-highest);
-  border-radius: 8px;
+  background: var(--m3-surf-high);
+  border-radius: 6px;
   white-space: nowrap;
   transition:
-    border-radius var(--dur-fast-spatial) var(--spring-fast-spatial),
-    padding-inline var(--dur-fast-spatial) var(--spring-fast-spatial),
+    border-radius 240ms var(--spring-fast-spatial),
+    padding-inline 240ms var(--spring-fast-spatial),
     transform 170ms var(--press),
-    background var(--dur-fast-effects) var(--spring-fast-effects),
-    color var(--dur-fast-effects) var(--spring-fast-effects);
+    background 160ms var(--e-std),
+    color 160ms var(--e-std);
 }
-.conn-btn:first-child { border-radius: 999px 8px 8px 999px; }
-.conn-btn:last-child { border-radius: 8px 999px 999px 8px; }
-.conn-btn:only-child { border-radius: 999px; }
+.conn-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms var(--e-std);
+}
+.conn-btn:first-child { border-radius: 20px 6px 6px 20px; }
+.conn-btn:last-child  { border-radius: 6px 20px 20px 6px; }
+.conn-btn:only-child  { border-radius: 20px; }
 .conn-btn:hover { color: var(--ink-1); }
+.conn-btn:hover::before { opacity: 0.08; }
+.conn-btn:focus-visible::before { opacity: 0.10; }
+.conn-btn:active::before { opacity: 0.12; }
 .conn-btn:active {
-  border-radius: 14px;
-  transform: translateY(1px) scale(0.97);
+  border-radius: 13px;
+  transform: scale(0.965);
 }
 .conn-btn[data-on="1"] {
-  border-radius: 999px !important;
-  padding-inline: 14px;
-  background: var(--info-tonal);
-  color: var(--info);
+  border-radius: 20px !important;
+  padding-inline: 16px;
+  background: var(--m3-sec-cont);
+  color: var(--m3-on-sec-cont);
   font-weight: 660;
 }
-.topbar .conn-btn {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 4px 11px;
-}
-.topbar .conn-btn[data-on="1"] {
-  padding-inline: 13px;
-}
-.conn-group.sm .conn-btn { min-height: 30px; padding: 3px 10px; font-size: 11.2px; }
-.conn-group.sm .conn-btn[data-on="1"] { padding-inline: 13px; }
-.conn-group.xs .conn-btn { min-height: 27px; padding: 2px 9px; font-size: 10.7px; }
-html[data-theme="light"] .conn-btn[data-on="1"] {
-  background: var(--seg-active);
-  color: var(--info);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.11);
-}
+.conn-group.sm .conn-btn { min-height: 32px; padding: 4px 11px; font-size: 11.4px; }
+.conn-group.sm .conn-btn[data-on="1"] { padding-inline: 14px; }
+.conn-group.xs .conn-btn { min-height: 28px; padding: 2px 10px; font-size: 10.8px; }
 
-/* Floating Back Button on the LEFT of Topbar in Settings (tonal glass capsule) */
+/* Settings Header Back Button (M3E Tonal Pill) */
+.settings-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 .btn-back-ov {
-  display: none;
+  min-height: 40px;
+  padding: 6px 15px 6px 12px;
   gap: 7px;
-  padding: 4px 14px;
-  background: var(--surface-high);
+  background: var(--m3-surf-high);
   color: var(--ink-1);
-  border: 1px solid var(--outline-strong);
-  box-shadow: inset 0 1px 0 var(--spec-rim);
 }
-.btn-back-ov:hover:not(:disabled) {
-  background: var(--surface-highest);
+.upd-highlight-ring {
+  outline: 2px solid var(--pos);
+  outline-offset: 4px;
+  border-radius: 14px;
+  transition: outline-color 500ms var(--e-std);
 }
-.settings-nav-title {
-  display: none;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 660;
-  color: var(--ink-2);
-  padding-left: 6px;
-  border-left: 1px solid var(--outline);
-  margin-left: 2px;
-  white-space: nowrap;
-}
-html[data-view="settings"] .btn-back-ov { display: inline-flex; }
-html[data-view="settings"] .settings-nav-title { display: inline-flex; }
-html[data-view="settings"] .btn-open-settings,
-html[data-view="settings"] .brand-wrap,
-html[data-view="settings"] #top-venue-btn,
-html[data-view="settings"] .tb-center,
-html[data-view="settings"] #btn-toggle-pause { display: none; }
 
-/* ── Main Stage ── */
+/* ── Main Stage (Inside Internal Workspace Square) ── */
 .stage {
-  max-width: 1560px;
+  max-width: 1520px;
   margin: 0 auto;
-  padding: 12px 16px 28px;
+  padding: 10px 20px 30px;
 }
 
 .view-panel { display: none; }
 html[data-view="overview"] .view-overview { display: block; animation: viewInLeft var(--dur-default-spatial) var(--spring-default-effects); }
 html[data-view="settings"] .view-settings { display: block; animation: viewInRight var(--dur-default-spatial) var(--spring-default-effects); }
 
-/* ── Overview Live Time, Calendar & Personal Greeting Strip (calm typography, no pill clutter) ── */
-.greeting-bar {
+/* ── Overview Now-Style Header Row (Bigger Bold Greeting Left + M3E 3-Button Connected Group Right) ── */
+.ov-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 2px 18px;
   background: transparent;
   border: 0;
-  border-radius: 0;
-  padding: 4px 4px 10px;
-  margin-bottom: 4px;
-  box-shadow: none;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 16px;
-  flex-wrap: wrap;
 }
-.greeting-left {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+.ov-greeting-wrap {
   min-width: 0;
+  flex: 1 1 auto;
 }
 .greeting-headline {
   font-family: var(--font-display);
-  font-size: clamp(18px, 2.2vw, 22px);
-  font-weight: 720;
-  letter-spacing: -0.025em;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 760;
+  letter-spacing: -0.032em;
+  line-height: 1.12;
   color: var(--ink-1);
-}
-.greeting-calendars {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex-wrap: wrap;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.cal-sync-chip {
-  min-height: 0;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 520;
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-.cal-sync-chip + .cal-sync-chip::before {
-  content: '\00b7';
-  margin: 0 8px;
-  color: var(--ink-3);
-  font-weight: 700;
-}
-.cal-sync-chip.hijri {
-  background: transparent;
-  color: var(--gold);
-  font-weight: 620;
-}
-.greeting-calendars .pill.gold {
-  margin-left: 8px;
 }
 
 /* ── Connect API Key Onboarding Banner ── */
@@ -2462,12 +2744,7 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 }
 
 /* ── Viewport Media Queries (Placed Physically After All Base Rules) ── */
-@media (max-width: 1120px) {
-  .tb-center, .ticker-chip { display: none; }
-}
-
 @media (max-width: 1140px) {
-  .theme-label { display: none; }
   .bento-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2484,92 +2761,32 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
   }
 }
 
-@media (max-width: 860px) {
-  .blur-text-lbl, .settings-btn-lbl { display: none; }
-  #blur-btn, #open-settings-btn {
-    width: 44px;
-    padding: 0;
-  }
-}
-
 @media (max-width: 720px) {
-  .topbar-shell, .stage {
-    padding-left: 10px;
-    padding-right: 10px;
+  .app-shell {
+    padding: 0 4px 4px 4px;
   }
-  .topbar {
-    border-radius: 22px;
-    padding: 2px 6px;
-    flex-wrap: wrap;
-    row-gap: 2px;
-    column-gap: 6px;
-    min-height: 0;
+  .stage {
+    padding: 8px 12px 24px;
   }
-  .topbar::after {
-    content: '';
-    order: 3;
-    width: 100%;
-    height: 0;
+  .ov-header {
+    padding: 8px 2px 14px;
+    gap: 10px;
   }
-  .tb-left {
-    order: 1;
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: 6px;
+  .greeting-headline {
+    font-size: clamp(22px, 6.2vw, 27px);
   }
-  .tb-right, .tb-utility {
-    display: contents;
+  .m3e-seg {
+    height: 40px;
+    min-width: 42px;
+    padding: 0 11px;
   }
-  #notif-bell-btn { order: 2; }
-  #open-settings-btn { order: 3; }
-  #btn-toggle-pause {
-    order: 4;
-    flex: 1 1 auto;
-    min-width: 84px;
-    padding: 4px 10px;
+  .m3e-seg:first-child { border-radius: 20px 6px 6px 20px; }
+  .m3e-seg:last-child  { border-radius: 6px 20px 20px 6px; }
+  .m3e-seg[data-on="1"] { border-radius: 20px !important; }
+  .m3e-seg-settings {
+    padding: 0 13px 0 11px;
   }
-  #blur-btn {
-    order: 5;
-    width: 44px;
-    padding: 0;
-  }
-  .tb-theme-group {
-    order: 6;
-    flex-shrink: 0;
-    flex-wrap: nowrap;
-  }
-  .tb-theme-group .conn-btn {
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
-  }
-  .tb-theme-group .conn-btn[data-on="1"] {
-    padding-inline: 0;
-  }
-  .brand-name {
-    display: none;
-  }
-  #top-venue-btn {
-    max-width: 136px;
-    padding: 4px 10px;
-    overflow: hidden;
-  }
-  #top-venue-lbl {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  html[data-view="settings"] #blur-btn {
-    margin-left: auto;
-  }
-  .settings-nav-title {
-    font-size: 13px;
-  }
-  .greeting-bar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    padding: 4px 2px 8px;
-  }
+  .brand-upd-chip { display: none; }
   .notif-panel {
     left: 50%;
     right: auto;
@@ -2626,144 +2843,151 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
 
 @media (max-width: 520px) {
   .hide-xs { display: none; }
+  .settings-btn-lbl { display: none; }
+  .m3e-seg-settings { padding: 0 11px; }
+  .win-status-pill { font-size: 11.2px; padding: 0 9px; }
   .modal-actions { grid-template-columns: minmax(0, 1fr); }
-  .greeting-bar { padding: 10px 13px; }
 }
 
 </style>
 </head>
 <body>
 
-<div class="topbar-shell" id="topbar-shell">
-  <header class="topbar" id="topbar">
-    <div class="tb-left">
-      <button type="button" class="btn btn-back-ov" id="back-overview-btn" aria-label="Return to Overview">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
-        <span>Overview</span>
-      </button>
-      <span class="settings-nav-title" aria-hidden="true">Account</span>
-      <div class="brand-wrap">
+<div class="app-shell" id="app-shell">
+  <!-- Frameless 8-Way Native Window Resize Edges -->
+  <div class="win-resize" data-dir="n" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="s" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="w" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="e" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="nw" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="ne" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="sw" aria-hidden="true"></div>
+  <div class="win-resize" data-dir="se" aria-hidden="true"></div>
+
+  <!-- Unified Top App Frame Bar (OpenCode-style outer frame) -->
+  <header class="win-bar" id="topbar">
+    <div class="win-bar-left">
+      <button type="button" class="brand-trigger" id="brand-version-btn" aria-haspopup="true" aria-expanded="false" aria-controls="brand-version-popover" title="SBTA build version and updates">
         <img class="brand-logo" src="data:image/png;base64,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" alt="SBTA">
         <span class="brand-name">SBTA</span>
-      </div>
-      <button type="button" class="tonal-chip venue status-unconnected" id="top-venue-btn" title="Open Account and Binance API settings">
-        <span class="status-dot"></span>
-        <span id="top-venue-lbl">No API Key</span>
+        <span class="brand-upd-dot" id="brand-upd-dot" hidden aria-hidden="true"></span>
+        <span class="brand-upd-chip" id="brand-upd-chip" hidden>Update</span>
       </button>
     </div>
 
-    <div class="tb-center">
-      <div class="ticker-chip">
-        <span class="pulse-dot"></span>
-        <span class="num" id="top-ticker-lbl">BTC Syncing</span>
-      </div>
-    </div>
-
-    <div class="tb-right">
-      <button type="button" class="btn btn-tonal-pos btn-secure-pause" id="btn-toggle-pause" title="Press and hold for 1 second to toggle execution">
-        <span class="pause-hold-fill" id="pause-hold-fill" aria-hidden="true"></span>
-        <svg class="pause-ring-svg" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.8"/>
-          <circle class="pause-ring-prog" cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" transform="rotate(-90 10 10)"/>
-          <g id="power-ico" transform="translate(5.2, 5.2) scale(0.4)" fill="currentColor"><polygon points="6,4 20,12 6,20"/></g>
-        </svg>
-        <span id="power-lbl">Activate</span>
-      </button>
-
-      <button type="button" class="btn btn-icon-only notif-bell-btn" id="notif-bell-btn" aria-label="Open Notification Center" aria-expanded="false">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
-        <span class="notif-badge num" id="notif-unread-badge" hidden>0</span>
-      </button>
-
-      <button type="button" class="btn btn-tonal-info btn-open-settings" id="open-settings-btn" aria-label="Open Account Settings">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-        <span class="settings-btn-lbl">Account</span>
+    <div class="win-bar-center">
+      <button type="button" class="win-status-pill status-paused" id="top-venue-btn" title="Open Execution and Binance API Settings">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="top-venue-lbl">Paused</span>
       </button>
     </div>
 
-    <div class="tb-utility">
-      <button type="button" class="btn" id="blur-btn" aria-label="Toggle balance privacy blur">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-        <span class="blur-text-lbl" id="blur-lbl">Hide</span>
+    <div class="win-bar-right" aria-label="Window controls">
+      <button type="button" class="win-btn" id="win-min-btn" aria-label="Minimize window" title="Minimize">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><line x1="2" y1="6.5" x2="10" y2="6.5"/></svg>
       </button>
-      <div class="conn-group tb-theme-group" role="group" aria-label="Appearance">
-        <button type="button" class="conn-btn" data-theme-set="light" data-on="0" aria-label="Light theme">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg>
-          <span class="theme-label">Light</span>
-        </button>
-        <button type="button" class="conn-btn" data-theme-set="dark" data-on="1" aria-label="Dark theme">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-          <span class="theme-label">Dark</span>
-        </button>
-        <button type="button" class="conn-btn" data-theme-set="auto" data-on="0" aria-label="Auto theme">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-          <span class="theme-label">Auto</span>
-        </button>
-      </div>
+      <button type="button" class="win-btn" id="win-max-btn" aria-label="Maximize window" title="Maximize">
+        <svg class="win-max-open-ico" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.6"/></svg>
+        <svg class="win-max-restore-ico" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3.5" width="6.5" height="6.5" rx="1.3"/><path d="M4 3.5V2.8A1.3 1.3 0 0 1 5.3 1.5h3.9A1.3 1.3 0 0 1 10.5 2.8v3.9A1.3 1.3 0 0 1 9.2 8H8.5"/></svg>
+      </button>
+      <button type="button" class="win-btn win-btn-close" id="win-close-btn" aria-label="Close window" title="Close">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><line x1="2.4" y1="2.4" x2="9.6" y2="9.6"/><line x1="9.6" y1="2.4" x2="2.4" y2="9.6"/></svg>
+      </button>
     </div>
   </header>
-</div>
 
-<!-- Top-Center Auto-Adapting Notification Stack -->
-<div class="toast-region" id="toast-region" aria-live="polite">
-  <div class="cal-toast-card" id="cal-toast-banner" hidden data-ready="0">
-    <div class="cal-toast-top">
-      <div class="card-title-row">
-        <span class="pill info num" id="cal-toast-stage">Initializing</span>
-        <span class="cal-toast-title" id="cal-toast-title">Aras Core Calibration</span>
+  <!-- Brand Build Version & Update Popover (Triggered by clicking SBTA logo) -->
+  <div class="brand-popover" id="brand-version-popover" data-open="0" role="dialog" aria-label="SBTA Build and Update Info">
+    <div class="brand-pop-head">
+      <img class="brand-pop-logo" src="data:image/png;base64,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" alt="SBTA">
+      <div>
+        <div class="brand-pop-title-row">
+          <span class="brand-pop-name">SBTA</span>
+          <span class="brand-pop-ver num" id="brand-pop-ver">v4.3.0</span>
+        </div>
+        <div class="brand-pop-sub">Halal Spot Desktop &middot; Local Core</div>
       </div>
-      <button type="button" class="notif-mini-btn" id="cal-toast-close" aria-label="Dismiss calibration banner">&times;</button>
     </div>
-    <div class="cal-toast-detail" id="cal-toast-detail">Verifying market feeds and historical candle priors.</div>
-    <div class="cal-toast-track"><div class="cal-toast-fill" id="cal-toast-fill"></div></div>
-  </div>
-  <div class="toast" id="toast" role="status">Saved</div>
-</div>
-
-<!-- Notification Center Sheet -->
-<aside class="notif-panel" id="notif-center-panel" data-open="0" role="dialog" aria-label="Notification Center">
-  <div class="notif-head">
-    <div class="notif-title-wrap">
-      <strong class="card-title">Notifications</strong>
-      <span class="pill info num" id="notif-panel-count">0 unread</span>
-    </div>
-    <div class="row-actions">
-      <button type="button" class="notif-mini-btn" id="btn-notif-read-all">Mark all read</button>
-      <button type="button" class="notif-mini-btn" id="btn-notif-clear-all">Clear all</button>
-      <button type="button" class="notif-mini-btn" id="btn-notif-close" aria-label="Close Notification Center">&times;</button>
-    </div>
-  </div>
-  <div class="conn-group xs" id="notif-filter-pills" role="group" aria-label="Notification category filter">
-    <button type="button" class="conn-btn" data-nf="all" data-on="1">All</button>
-    <button type="button" class="conn-btn" data-nf="unread" data-on="0">Unread</button>
-    <button type="button" class="conn-btn" data-nf="calibration" data-on="0">Calibration</button>
-    <button type="button" class="conn-btn" data-nf="account" data-on="0">Account</button>
-    <button type="button" class="conn-btn" data-nf="activity" data-on="0">Activity</button>
-  </div>
-  <div class="notif-list" id="notif-list"></div>
-</aside>
-
-<main class="stage">
-  <!-- ═══════════════════════ OVERVIEW (8 DATA-ADAPTIVE IN-PLACE CARDS) ═══════════════════════ -->
-  <div class="view-panel view-overview">
-
-    <!-- Live Time, Gregorian & Lunar Hijri Calendar Sync Greeting -->
-    <section class="greeting-bar" id="overview-greeting-bar">
-      <div class="greeting-left">
-        <h1 class="greeting-headline" id="greeting-headline">Good morning</h1>
+    <button type="button" class="brand-pop-upd" id="brand-pop-upd-btn" data-has-update="0">
+      <div>
+        <div class="brand-pop-upd-title" id="brand-pop-upd-title">Up to date</div>
+        <div class="brand-pop-upd-sub" id="brand-pop-upd-sub">Open Software Updates in Settings</div>
       </div>
-      <div class="greeting-calendars">
-        <span class="cal-sync-chip num" id="live-clock-pill">00:00:00</span>
-        <span class="cal-sync-chip" id="live-gregorian-pill">Syncing date</span>
-        <span class="cal-sync-chip hijri" id="live-hijri-pill">Hijri 1448 AH</span>
-        <span class="pill gold" id="live-hijri-occasion" hidden></span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+  </div>
+
+  <!-- Top-Center Auto-Adapting Notification Stack -->
+  <div class="toast-region" id="toast-region" aria-live="polite">
+    <div class="cal-toast-card" id="cal-toast-banner" hidden data-ready="0">
+      <div class="cal-toast-top">
+        <div class="card-title-row">
+          <span class="pill info num" id="cal-toast-stage">Initializing</span>
+          <span class="cal-toast-title" id="cal-toast-title">Aras Core Calibration</span>
+        </div>
+        <button type="button" class="notif-mini-btn" id="cal-toast-close" aria-label="Dismiss calibration banner">&times;</button>
       </div>
-    </section>
+      <div class="cal-toast-detail" id="cal-toast-detail">Verifying market feeds and historical candle priors.</div>
+      <div class="cal-toast-track"><div class="cal-toast-fill" id="cal-toast-fill"></div></div>
+    </div>
+    <div class="toast" id="toast" role="status">Saved</div>
+  </div>
+
+  <!-- Notification Center Sheet -->
+  <aside class="notif-panel" id="notif-center-panel" data-open="0" role="dialog" aria-label="Notification Center">
+    <div class="notif-head">
+      <div class="notif-title-wrap">
+        <strong class="card-title">Notifications</strong>
+        <span class="pill info num" id="notif-panel-count">0 unread</span>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="notif-mini-btn" id="btn-notif-read-all">Mark all read</button>
+        <button type="button" class="notif-mini-btn" id="btn-notif-clear-all">Clear all</button>
+        <button type="button" class="notif-mini-btn" id="btn-notif-close" aria-label="Close Notification Center">&times;</button>
+      </div>
+    </div>
+    <div class="conn-group xs" id="notif-filter-pills" role="group" aria-label="Notification category filter">
+      <button type="button" class="conn-btn" data-nf="all" data-on="1">All</button>
+      <button type="button" class="conn-btn" data-nf="unread" data-on="0">Unread</button>
+      <button type="button" class="conn-btn" data-nf="calibration" data-on="0">Calibration</button>
+      <button type="button" class="conn-btn" data-nf="account" data-on="0">Account</button>
+      <button type="button" class="conn-btn" data-nf="activity" data-on="0">Activity</button>
+    </div>
+    <div class="notif-list" id="notif-list"></div>
+  </aside>
+
+  <!-- Internal Outlined Rounded Workspace Square -->
+  <div class="app-viewport" id="app-viewport">
+  <main class="stage">
+    <!-- ═══════════════════════ OVERVIEW (8 DATA-ADAPTIVE IN-PLACE CARDS) ═══════════════════════ -->
+    <div class="view-panel view-overview">
+
+      <!-- Clean Now-Style Header Row: Bigger Bold Greeting Left + True M3E 3-Icon Connected Group Right -->
+      <section class="ov-header" id="overview-greeting-bar">
+        <div class="ov-greeting-wrap">
+          <h1 class="greeting-headline" id="greeting-headline">Good morning</h1>
+        </div>
+        <div class="m3e-action-group" role="group" aria-label="Workspace actions">
+          <button type="button" class="m3e-seg" id="blur-btn" data-on="0" aria-label="Hide balances" title="Hide or show balances">
+            <svg class="blur-ico-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="blur-ico-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+          </button>
+          <button type="button" class="m3e-seg notif-bell-btn" id="notif-bell-btn" data-on="0" aria-label="Notifications" aria-expanded="false" title="Notifications">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="notif-badge num" id="notif-unread-badge" hidden>0</span>
+          </button>
+          <button type="button" class="m3e-seg m3e-seg-settings" id="open-settings-btn" aria-label="Open Settings" title="Settings">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="settings-btn-lbl">Settings</span>
+            <span class="settings-upd-dot" id="settings-btn-upd-dot" hidden aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
 
     <section class="connect-banner" id="empty-connect-banner">
       <div class="connect-banner-copy">
         <div class="connect-banner-title">Connect your Binance API key to sync balances and calibrate</div>
-        <div class="connect-banner-sub">Paste your Binance Spot API key under Account to verify permissions, detect Official Live or Spot Testnet, and sync wallet balances.</div>
+        <div class="connect-banner-sub">Paste your Binance Spot API key under Settings to verify permissions, detect Official Live or Spot Testnet, and sync wallet balances.</div>
       </div>
       <div class="connect-banner-actions">
         <button type="button" class="btn btn-filled" id="btn-banner-connect">Connect API Key</button>
@@ -3541,16 +3765,70 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     </div>
   </div>
 
-  <!-- ═══════════════════════ ACCOUNT (PROFILE, UNIFIED BINANCE API, IP, TELEGRAM, WORKSPACE & UPDATES) ═══════════════════════ -->
+  <!-- ═══════════════════════ SETTINGS (EXECUTION, APPEARANCE, PROFILE, BINANCE API, IP, TELEGRAM, WORKSPACE & UPDATES) ═══════════════════════ -->
   <div class="view-panel view-settings">
     <div class="settings-wrap">
       <div class="settings-top-row">
-        <h1 class="display settings-title">Account</h1>
+        <div class="settings-head-left">
+          <button type="button" class="btn btn-back-ov" id="back-overview-btn" aria-label="Return to Overview">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            <span>Overview</span>
+          </button>
+          <h1 class="display settings-title">Settings</h1>
+        </div>
         <div class="row-actions">
           <span class="pill info" id="v1-migrated-pill" hidden>Migrated from SBTA v1</span>
           <span class="pill" id="settings-env-pill">Not connected</span>
         </div>
       </div>
+
+      <!-- Settings Card 0: Execution Control & Appearance (Moved cleanly from Overview bar) -->
+      <section class="card" id="card-controls">
+        <div class="card-head card-head-static">
+          <div>
+            <h2 class="card-title">Execution &amp; Appearance</h2>
+            <div class="card-sub">Control live Spot execution safely with press-and-hold, and choose your preferred workspace appearance.</div>
+          </div>
+          <span class="pill neg" id="settings-exec-pill">Paused</span>
+        </div>
+        <div class="grp-list">
+          <div class="grp-item mini-row">
+            <div class="row-left">
+              <div class="coin-cell-name">Spot Execution</div>
+              <div class="muted-caption" id="settings-exec-sub">Orders paused &middot; Connect a Binance API key and hold for 1 second to activate.</div>
+            </div>
+            <button type="button" class="btn btn-tonal-pos btn-secure-pause" id="btn-toggle-pause" title="Press and hold for 1 second to toggle execution">
+              <span class="pause-hold-fill" id="pause-hold-fill" aria-hidden="true"></span>
+              <svg class="pause-ring-svg" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.8"/>
+                <circle class="pause-ring-prog" cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" transform="rotate(-90 10 10)"/>
+                <g id="power-ico" transform="translate(5.2, 5.2) scale(0.4)" fill="currentColor"><polygon points="6,4 20,12 6,20"/></g>
+              </svg>
+              <span id="power-lbl">Activate</span>
+            </button>
+          </div>
+          <div class="grp-item mini-row">
+            <div class="row-left">
+              <div class="coin-cell-name">Appearance</div>
+              <div class="muted-caption">Switch between Daylight, Obsidian Dark, or follow system appearance</div>
+            </div>
+            <div class="conn-group settings-theme-group" role="group" aria-label="Appearance">
+              <button type="button" class="conn-btn" data-theme-set="light" data-on="0" aria-label="Light theme">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg>
+                <span>Light</span>
+              </button>
+              <button type="button" class="conn-btn" data-theme-set="dark" data-on="1" aria-label="Dark theme">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+                <span>Dark</span>
+              </button>
+              <button type="button" class="conn-btn" data-theme-set="auto" data-on="0" aria-label="Auto theme">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                <span>Auto</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- Account Card 0: Profile & Live Calendar Sync -->
       <section class="card" id="card-profile">
@@ -3751,6 +4029,8 @@ html[data-theme="light"] .switch[data-on="1"] { background: #059669; border-colo
     </div>
   </div>
 </main>
+</div><!-- /.app-viewport -->
+</div><!-- /.app-shell -->
 
 <!-- Custom Themed Live Activation Confirmation Modal -->
 <div class="modal-backdrop" id="live-confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="live-modal-title">
@@ -4793,8 +5073,24 @@ function saveWorkspace() {
 function setView(nextView) {
   state.view = nextView === 'settings' ? 'settings' : 'overview';
   document.documentElement.setAttribute('data-view', state.view);
+  if (typeof closeBrandPopover === 'function') closeBrandPopover();
+  const vp = document.getElementById('app-viewport');
+  if (vp) vp.scrollTop = 0;
   updateTopbarBottomVar();
   saveWorkspace();
+}
+
+function jumpToUpdates() {
+  if (typeof closeBrandPopover === 'function') closeBrandPopover();
+  setView('settings');
+  const row = document.getElementById('upd-row') || document.getElementById('card-workspace-updates');
+  if (row) {
+    setTimeout(() => {
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add('upd-highlight-ring');
+      setTimeout(() => row.classList.remove('upd-highlight-ring'), 1800);
+    }, 60);
+  }
 }
 
 function jumpToCard(targetView, targetCardId) {
@@ -5002,6 +5298,7 @@ async function dispatchNotificationAction(action, id, dedupKey) {
 function openNotifCenter() {
   updateTopbarBottomVar();
   closeAllDropdowns();
+  if (typeof closeBrandPopover === 'function') closeBrandPopover();
   const calBanner = document.getElementById('cal-toast-banner');
   if (calBanner && calBanner.getAttribute('data-ready') === '1') {
     dismissCalibrationBannerNow();
@@ -5010,7 +5307,10 @@ function openNotifCenter() {
   const panel = document.getElementById('notif-center-panel');
   const bell = document.getElementById('notif-bell-btn');
   if (panel) panel.setAttribute('data-open', '1');
-  if (bell) bell.setAttribute('aria-expanded', 'true');
+  if (bell) {
+    bell.setAttribute('aria-expanded', 'true');
+    bell.setAttribute('data-on', '1');
+  }
   renderNotificationCenter();
 }
 
@@ -5019,7 +5319,10 @@ function closeNotifCenter() {
   const panel = document.getElementById('notif-center-panel');
   const bell = document.getElementById('notif-bell-btn');
   if (panel) panel.setAttribute('data-open', '0');
-  if (bell) bell.setAttribute('aria-expanded', 'false');
+  if (bell) {
+    bell.setAttribute('aria-expanded', 'false');
+    bell.setAttribute('data-on', '0');
+  }
 }
 
 // ── In-Place 12-Column Zero-Gap Card Order & Sibling Adaptation ──
@@ -5221,34 +5524,59 @@ function renderHeaderAndAccountStatus() {
 
   const venueBtn = document.getElementById('top-venue-btn');
   const venueLbl = document.getElementById('top-venue-lbl');
-  let headerStatus = 'No API Key';
-  let statusCls = 'status-unconnected';
+  const isActive = Boolean((state.apiKeyConnected || state.seedDummyQa) && !state.paused);
+  let headerStatus = 'Paused';
   if (state.apiKeyConnected) {
     if (state.env === 'live') {
-      headerStatus = state.paused ? 'Live \u00b7 Paused' : 'Live \u00b7 Active';
-      statusCls = state.paused ? 'status-live-paused' : 'status-live-active';
+      headerStatus = isActive ? 'Active - Live' : 'Paused - Live';
     } else {
-      headerStatus = state.paused ? 'Testnet \u00b7 Paused' : 'Testnet \u00b7 Active';
-      statusCls = state.paused ? 'status-testnet-paused' : 'status-testnet-active';
+      headerStatus = isActive ? 'Active - Testnet' : 'Paused - Testnet';
+    }
+  } else if (isActive) {
+    headerStatus = state.env === 'live' ? 'Active - Live' : 'Active - Testnet';
+  }
+  const statusCls = isActive ? 'status-active' : 'status-paused';
+  if (venueLbl) venueLbl.textContent = headerStatus;
+  if (venueBtn) {
+    venueBtn.className = 'win-status-pill ' + statusCls;
+    venueBtn.title = state.apiKeyConnected
+      ? `${headerStatus} · Click to open Execution and Binance API Settings`
+      : 'Paused (No API key connected) · Click to connect in Settings';
+  }
+
+  const execPill = document.getElementById('settings-exec-pill');
+  const execSub = document.getElementById('settings-exec-sub');
+  if (execPill) {
+    execPill.textContent = headerStatus;
+    execPill.className = isActive ? 'pill pos' : 'pill neg';
+  }
+  if (execSub) {
+    if (!state.apiKeyConnected && !state.seedDummyQa) {
+      execSub.textContent = 'Orders paused \u00b7 Connect a Binance API key below and hold for 1 second to activate.';
+    } else if (state.paused) {
+      execSub.textContent = `Orders paused on ${state.env === 'live' ? 'Official Live' : 'Spot Testnet'} \u00b7 Live quotes and monitoring remain active.`;
+    } else {
+      execSub.textContent = `Active on ${state.env === 'live' ? 'Official Binance Live' : 'Binance Spot Testnet'} \u00b7 Hold for 1 second to pause orders.`;
     }
   }
-  if (venueLbl) venueLbl.textContent = headerStatus;
-  if (venueBtn) venueBtn.className = 'tonal-chip venue ' + statusCls;
 
   const pauseBtn = document.getElementById('btn-toggle-pause');
   const pauseLbl = document.getElementById('power-lbl');
   const pauseIco = document.getElementById('power-ico');
   if (pauseBtn && pauseLbl && pauseIco && !pauseBtn.classList.contains('is-holding') && !pauseBtn.dataset.hintActive) {
     if (!state.apiKeyConnected && !state.seedDummyQa) {
+      pauseBtn.classList.remove('btn-tonal-neg');
       pauseBtn.classList.add('btn-tonal-pos');
       pauseLbl.textContent = 'Activate';
       pauseIco.innerHTML = '<polygon points="6,4 20,12 6,20"/>';
     } else if (state.paused) {
+      pauseBtn.classList.remove('btn-tonal-neg');
       pauseBtn.classList.add('btn-tonal-pos');
       pauseLbl.textContent = 'Activate';
       pauseIco.innerHTML = '<polygon points="6,4 20,12 6,20"/>';
     } else {
       pauseBtn.classList.remove('btn-tonal-pos');
+      pauseBtn.classList.add('btn-tonal-neg');
       pauseLbl.textContent = 'Pause';
       pauseIco.innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
     }
@@ -7544,6 +7872,35 @@ function renderUpdateStatus(u) {
   const effectiveReady = Boolean(u.readyToInstall) && !isSameOrOlderStaged;
   const effectiveAvailable = Boolean(u.updateAvailable) && !isSameOrOlderLatest && !effectiveReady;
   const isDownloading = Boolean(u.downloading);
+  const hasUpdateNotice = effectiveReady || effectiveAvailable || isDownloading;
+
+  // Sync top-bar SBTA brand logo popover + update notification dot/chip
+  const popVer = document.getElementById('brand-pop-ver');
+  const updDot = document.getElementById('brand-upd-dot');
+  const updChip = document.getElementById('brand-upd-chip');
+  const setDot = document.getElementById('settings-btn-upd-dot');
+  const popBtn = document.getElementById('brand-pop-upd-btn');
+  const popTitle = document.getElementById('brand-pop-upd-title');
+  const popSub = document.getElementById('brand-pop-upd-sub');
+  if (popVer && curVer) popVer.textContent = 'v' + sanitizeCopy(curVer);
+  if (updDot) updDot.hidden = !hasUpdateNotice;
+  if (updChip) {
+    updChip.hidden = !hasUpdateNotice;
+    updChip.textContent = effectiveReady ? 'Install update' : (isDownloading ? 'Updating...' : 'Update');
+  }
+  if (setDot) setDot.hidden = !hasUpdateNotice;
+  if (popBtn) popBtn.setAttribute('data-has-update', hasUpdateNotice ? '1' : '0');
+  if (popTitle) {
+    if (isDownloading) popTitle.textContent = `Downloading v${sanitizeCopy(latVer || stgVer)} (${Math.round(Number(u.downloadProgressPct || 0))}%)`;
+    else if (effectiveReady) popTitle.textContent = `Update ready \u00b7 v${sanitizeCopy(stgVer)}`;
+    else if (effectiveAvailable) popTitle.textContent = `Update available \u00b7 v${sanitizeCopy(latVer)}`;
+    else popTitle.textContent = curVer ? `Up to date \u00b7 v${sanitizeCopy(curVer)}` : 'Up to date';
+  }
+  if (popSub) {
+    popSub.textContent = hasUpdateNotice
+      ? 'Click to open Software Updates in Settings'
+      : 'Check for updates in Settings';
+  }
 
   if (pill) {
     if (isDownloading) {
@@ -8046,6 +8403,13 @@ document.addEventListener('pointerdown', e => {
       closeNotifCenter();
     }
   }
+  if (state.brandPopOpen) {
+    const bp = document.getElementById('brand-version-popover');
+    const bt = document.getElementById('brand-version-btn');
+    if (bp && !bp.contains(e.target) && (!bt || !bt.contains(e.target))) {
+      closeBrandPopover();
+    }
+  }
 });
 
 document.addEventListener('keydown', e => {
@@ -8059,6 +8423,11 @@ document.addEventListener('keydown', e => {
   if (liveModal && !liveModal.hidden) {
     e.preventDefault();
     closeLiveConfirmModal();
+    return;
+  }
+  if (state.brandPopOpen) {
+    e.preventDefault();
+    closeBrandPopover();
     return;
   }
   if (state.activeDropdown) {
@@ -8332,9 +8701,103 @@ document.getElementById('inp-user-name').addEventListener('keydown', e => {
   }
 });
 
+// Brand Build Version & Update Popover + Frameless Window Chrome IPC
+function openBrandPopover() {
+  closeAllDropdowns();
+  if (state.notifOpen) closeNotifCenter();
+  state.brandPopOpen = true;
+  const pop = document.getElementById('brand-version-popover');
+  const btn = document.getElementById('brand-version-btn');
+  if (pop) pop.setAttribute('data-open', '1');
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+}
+function closeBrandPopover() {
+  state.brandPopOpen = false;
+  const pop = document.getElementById('brand-version-popover');
+  const btn = document.getElementById('brand-version-btn');
+  if (pop) pop.setAttribute('data-open', '0');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function postWindowIpc(cmd) {
+  try {
+    if (window.ipc && typeof window.ipc.postMessage === 'function') {
+      window.ipc.postMessage(cmd);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+window.__SBTA_SET_MAXIMIZED__ = function (isMax) {
+  document.documentElement.setAttribute('data-maximized', isMax ? '1' : '0');
+  const btn = document.getElementById('win-max-btn');
+  if (btn) {
+    btn.setAttribute('aria-label', isMax ? 'Restore window' : 'Maximize window');
+    btn.title = isMax ? 'Restore' : 'Maximize';
+  }
+};
+
+const brandVerBtn = document.getElementById('brand-version-btn');
+if (brandVerBtn) {
+  brandVerBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (state.brandPopOpen) closeBrandPopover();
+    else openBrandPopover();
+  });
+}
+const brandPopUpdBtn = document.getElementById('brand-pop-upd-btn');
+if (brandPopUpdBtn) {
+  brandPopUpdBtn.addEventListener('click', () => jumpToUpdates());
+}
+
+const winMinBtn = document.getElementById('win-min-btn');
+if (winMinBtn) winMinBtn.addEventListener('click', () => postWindowIpc('win:minimize'));
+const winMaxBtn = document.getElementById('win-max-btn');
+if (winMaxBtn) winMaxBtn.addEventListener('click', () => postWindowIpc('win:toggle_maximize'));
+const winCloseBtn = document.getElementById('win-close-btn');
+if (winCloseBtn) winCloseBtn.addEventListener('click', () => {
+  if (!postWindowIpc('win:close')) window.close();
+});
+
+const winBarEl = document.getElementById('topbar');
+if (winBarEl) {
+  winBarEl.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (e.target && e.target.closest('button, a, input, [role="button"]')) return;
+    if (e.detail === 2) {
+      postWindowIpc('win:toggle_maximize');
+    } else {
+      postWindowIpc('win:drag');
+    }
+  });
+}
+document.querySelectorAll('.win-resize[data-dir]').forEach(edge => {
+  edge.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    postWindowIpc('win:resize:' + edge.dataset.dir);
+  });
+});
+
+function syncBlurBtnState() {
+  const btn = document.getElementById('blur-btn');
+  if (!btn) return;
+  btn.setAttribute('data-on', state.blur ? '1' : '0');
+  btn.setAttribute('aria-label', state.blur ? 'Show balances' : 'Hide balances');
+  btn.title = state.blur ? 'Show balances' : 'Hide balances';
+}
+
 // Topbar & View Navigation
 document.getElementById('open-settings-btn').addEventListener('click', () => setView('settings'));
-document.getElementById('top-venue-btn').addEventListener('click', () => jumpToExchangeKeys());
+document.getElementById('top-venue-btn').addEventListener('click', () => {
+  if (state.apiKeyConnected) {
+    setView('settings');
+    const c = document.getElementById('card-controls');
+    if (c) c.scrollIntoView({ behavior: 'instant', block: 'start' });
+  } else {
+    jumpToExchangeKeys();
+  }
+});
 document.getElementById('btn-banner-connect').addEventListener('click', () => jumpToExchangeKeys());
 document.getElementById('back-overview-btn').addEventListener('click', () => setView('overview'));
 document.getElementById('btn-reset-card-order').addEventListener('click', () => resetCardOrder());
@@ -8351,8 +8814,7 @@ document.getElementById('btn-confirm-live-activate').addEventListener('click', a
 document.getElementById('blur-btn').addEventListener('click', () => {
   state.blur = !state.blur;
   document.documentElement.setAttribute('data-blur', state.blur ? '1' : '0');
-  const bl = document.getElementById('blur-lbl');
-  if (bl) bl.textContent = state.blur ? 'Show' : 'Hide';
+  syncBlurBtnState();
   saveWorkspace();
 });
 
@@ -8827,8 +9289,7 @@ renderFlowState();
 renderZakat();
 applySmartGridLayout();
 updateTopbarBottomVar();
-const blurLblInit = document.getElementById('blur-lbl');
-if (blurLblInit) blurLblInit.textContent = state.blur ? 'Show' : 'Hide';
+syncBlurBtnState();
 
 async function initLive() {
   try {
@@ -8849,8 +9310,7 @@ async function initLive() {
       if (typeof ws.blur === 'boolean') {
         state.blur = ws.blur;
         document.documentElement.setAttribute('data-blur', state.blur ? '1' : '0');
-        const bl = document.getElementById('blur-lbl');
-        if (bl) bl.textContent = state.blur ? 'Show' : 'Hide';
+        syncBlurBtnState();
       }
       if (typeof ws.zakatEnabled === 'boolean') state.zakatEnabled = ws.zakatEnabled;
       if (ws.zakatNisab) state.zakatNisab = ws.zakatNisab;

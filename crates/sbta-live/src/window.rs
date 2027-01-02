@@ -1,8 +1,10 @@
 // Native OS desktop window shell (`tao` + `wry` WebView) for SBTA.
-// Keeps full standard OS window decorations, original SBTA icon assets,
-// Wayland/X11 `app_id = "sbta-live"` binding for Linux dock matching, smooth
-// mobile form-factor resizing down to `360px` wide without clamping bounce,
-// and persisted window geometry (`width`, `height`, `x`, `y`) in SQLite `workspace_prefs`.
+// Frameless unified outer chrome shell (OpenCode-style single outer frame with
+// internal workspace square), IPC-bridged drag/minimize/maximize/close and 8-way
+// edge resizing, original SBTA icon assets, Wayland/X11 `app_id = "sbta-live"`
+// binding for Linux dock matching, smooth mobile form-factor resizing down to
+// `360px` wide, and persisted window geometry in SQLite `workspace_prefs`.
+// edit: OpenCode (Gemini 4 Neon), 2027-01-02 — switch to frameless unified chrome shell with wry IPC window actions & edge resizing.
 
 #![forbid(unsafe_code)]
 
@@ -17,7 +19,7 @@ use tao::{
     dpi::{LogicalPosition, LogicalSize},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
-    window::{Icon, WindowBuilder},
+    window::{Icon, ResizeDirection, WindowBuilder},
 };
 use wry::{WebContext, WebViewBuilder};
 
@@ -35,6 +37,33 @@ use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 
 pub const EMBEDDED_LOGO_PNG: &[u8] = include_bytes!("../../../assets/sbta-logo.png");
 const GEOMETRY_SAVE_DEBOUNCE: Duration = Duration::from_millis(400);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WindowCmd {
+    Minimize,
+    ToggleMaximize,
+    Close,
+    DragWindow,
+    Resize(ResizeDirection),
+}
+
+fn parse_window_ipc_cmd(raw: &str) -> Option<WindowCmd> {
+    match raw.trim() {
+        "win:minimize" | "minimize" => Some(WindowCmd::Minimize),
+        "win:toggle_maximize" | "toggle_maximize" => Some(WindowCmd::ToggleMaximize),
+        "win:close" | "close" => Some(WindowCmd::Close),
+        "win:drag" | "drag" => Some(WindowCmd::DragWindow),
+        "win:resize:n" => Some(WindowCmd::Resize(ResizeDirection::North)),
+        "win:resize:s" => Some(WindowCmd::Resize(ResizeDirection::South)),
+        "win:resize:e" => Some(WindowCmd::Resize(ResizeDirection::East)),
+        "win:resize:w" => Some(WindowCmd::Resize(ResizeDirection::West)),
+        "win:resize:ne" => Some(WindowCmd::Resize(ResizeDirection::NorthEast)),
+        "win:resize:nw" => Some(WindowCmd::Resize(ResizeDirection::NorthWest)),
+        "win:resize:se" => Some(WindowCmd::Resize(ResizeDirection::SouthEast)),
+        "win:resize:sw" => Some(WindowCmd::Resize(ResizeDirection::SouthWest)),
+        _ => None,
+    }
+}
 
 fn downsample_rgba_half(src: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
     let nw = (w / 2).max(1);
@@ -170,9 +199,9 @@ where
     )
 }
 
-/// Launches the native OS window with persisted `WindowGeometry`, smooth `360px` mobile resizing,
-/// and an explicit user-writable `WebContext` data directory (preventing Windows WebView2 failures
-/// when installed under `C:\Program Files\SBTA`). Must be called on the main OS thread.
+/// Launches the frameless native OS window with unified chrome IPC controls, persisted
+/// `WindowGeometry`, smooth `360px` resizing, and an explicit user-writable `WebContext`
+/// data directory. Must be called on the main OS thread.
 pub fn launch_native_window_with_geometry_and_data_dir<F>(
     url: &str,
     title: &str,
@@ -198,12 +227,13 @@ where
             y: None,
         });
 
-    let event_loop = EventLoopBuilder::<()>::with_user_event().build();
+    let event_loop = EventLoopBuilder::<WindowCmd>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
     debug_assert_eq!(MIN_WINDOW_WIDTH, 360);
     debug_assert_eq!(MIN_WINDOW_HEIGHT, 480);
     let mut wb = WindowBuilder::new()
         .with_title(title)
-        .with_decorations(true)
+        .with_decorations(false)
         .with_inner_size(LogicalSize::new(
             start_geom.width as f64,
             start_geom.height as f64,
@@ -245,9 +275,17 @@ where
     let _ = std::fs::create_dir_all(&resolved_wv_dir);
     let mut web_context = WebContext::new(Some(resolved_wv_dir));
     let allowed_port = extract_local_port(url).unwrap_or(8795);
+    let ipc_proxy = proxy.clone();
     let builder = WebViewBuilder::with_web_context(&mut web_context)
         .with_url(url)
-        .with_initialization_script("window.__SBTA_NATIVE__ = true;")
+        .with_initialization_script(
+            "window.__SBTA_NATIVE__ = true; window.__SBTA_FRAMELESS__ = true;",
+        )
+        .with_ipc_handler(move |req| {
+            if let Some(cmd) = parse_window_ipc_cmd(req.body()) {
+                let _ = ipc_proxy.send_event(cmd);
+            }
+        })
         .with_navigation_handler(move |nav_url| is_allowed_navigation(&nav_url, allowed_port));
 
     #[cfg(target_os = "linux")]
@@ -271,32 +309,73 @@ where
     let mut tracked_geom = start_geom;
     let mut dirty = false;
     let mut last_saved_at = Instant::now();
+    let mut last_maximized = window.is_maximized();
 
     event_loop.run(move |event, _, control_flow| {
-        let _keep_webview_alive = &webview;
         let _keep_web_context_alive = &web_context;
         *control_flow = ControlFlow::Wait;
 
         match event {
+            Event::UserEvent(cmd) => match cmd {
+                WindowCmd::Minimize => {
+                    window.set_minimized(true);
+                }
+                WindowCmd::ToggleMaximize => {
+                    let next_max = !window.is_maximized();
+                    window.set_maximized(next_max);
+                    last_maximized = next_max;
+                    let js = if next_max {
+                        "window.__SBTA_SET_MAXIMIZED__ && window.__SBTA_SET_MAXIMIZED__(true);"
+                    } else {
+                        "window.__SBTA_SET_MAXIMIZED__ && window.__SBTA_SET_MAXIMIZED__(false);"
+                    };
+                    let _ = webview.evaluate_script(js);
+                }
+                WindowCmd::DragWindow => {
+                    let _ = window.drag_window();
+                }
+                WindowCmd::Resize(dir) => {
+                    let _ = window.drag_resize_window(dir);
+                }
+                WindowCmd::Close => {
+                    if dirty {
+                        on_save_geometry(tracked_geom.clone());
+                        dirty = false;
+                    }
+                    *control_flow = ControlFlow::Exit;
+                }
+            },
             Event::WindowEvent {
                 event: WindowEvent::Resized(phys_size),
                 ..
             } => {
-                let scale = window.scale_factor().max(0.5);
-                let logical = phys_size.to_logical::<f64>(scale);
-                let next = WindowGeometry::clamp_valid(
-                    logical.width.round() as u32,
-                    logical.height.round() as u32,
-                    tracked_geom.x,
-                    tracked_geom.y,
-                );
-                if next != tracked_geom {
-                    tracked_geom = next;
-                    dirty = true;
-                    if last_saved_at.elapsed() >= GEOMETRY_SAVE_DEBOUNCE {
-                        on_save_geometry(tracked_geom.clone());
-                        last_saved_at = Instant::now();
-                        dirty = false;
+                let is_max = window.is_maximized();
+                if is_max != last_maximized {
+                    last_maximized = is_max;
+                    let js = if is_max {
+                        "window.__SBTA_SET_MAXIMIZED__ && window.__SBTA_SET_MAXIMIZED__(true);"
+                    } else {
+                        "window.__SBTA_SET_MAXIMIZED__ && window.__SBTA_SET_MAXIMIZED__(false);"
+                    };
+                    let _ = webview.evaluate_script(js);
+                }
+                if !is_max {
+                    let scale = window.scale_factor().max(0.5);
+                    let logical = phys_size.to_logical::<f64>(scale);
+                    let next = WindowGeometry::clamp_valid(
+                        logical.width.round() as u32,
+                        logical.height.round() as u32,
+                        tracked_geom.x,
+                        tracked_geom.y,
+                    );
+                    if next != tracked_geom {
+                        tracked_geom = next;
+                        dirty = true;
+                        if last_saved_at.elapsed() >= GEOMETRY_SAVE_DEBOUNCE {
+                            on_save_geometry(tracked_geom.clone());
+                            last_saved_at = Instant::now();
+                            dirty = false;
+                        }
                     }
                 }
             }
@@ -304,21 +383,23 @@ where
                 event: WindowEvent::Moved(phys_pos),
                 ..
             } => {
-                let scale = window.scale_factor().max(0.5);
-                let logical = phys_pos.to_logical::<f64>(scale);
-                let next = WindowGeometry::clamp_valid(
-                    tracked_geom.width,
-                    tracked_geom.height,
-                    Some(logical.x.round() as i32),
-                    Some(logical.y.round() as i32),
-                );
-                if next != tracked_geom {
-                    tracked_geom = next;
-                    dirty = true;
-                    if last_saved_at.elapsed() >= GEOMETRY_SAVE_DEBOUNCE {
-                        on_save_geometry(tracked_geom.clone());
-                        last_saved_at = Instant::now();
-                        dirty = false;
+                if !window.is_maximized() {
+                    let scale = window.scale_factor().max(0.5);
+                    let logical = phys_pos.to_logical::<f64>(scale);
+                    let next = WindowGeometry::clamp_valid(
+                        tracked_geom.width,
+                        tracked_geom.height,
+                        Some(logical.x.round() as i32),
+                        Some(logical.y.round() as i32),
+                    );
+                    if next != tracked_geom {
+                        tracked_geom = next;
+                        dirty = true;
+                        if last_saved_at.elapsed() >= GEOMETRY_SAVE_DEBOUNCE {
+                            on_save_geometry(tracked_geom.clone());
+                            last_saved_at = Instant::now();
+                            dirty = false;
+                        }
                     }
                 }
             }
@@ -361,6 +442,13 @@ mod tests {
         assert!(is_allowed_navigation("blob:http://127.0.0.1:8795/abc", 8795));
         assert!(!is_allowed_navigation("https://evil.example.com/", 8795));
         assert!(decode_embedded_icon().is_some());
+
+        assert_eq!(parse_window_ipc_cmd("win:minimize"), Some(WindowCmd::Minimize));
+        assert_eq!(parse_window_ipc_cmd("win:toggle_maximize"), Some(WindowCmd::ToggleMaximize));
+        assert_eq!(parse_window_ipc_cmd("win:close"), Some(WindowCmd::Close));
+        assert_eq!(parse_window_ipc_cmd("win:drag"), Some(WindowCmd::DragWindow));
+        assert_eq!(parse_window_ipc_cmd("win:resize:se"), Some(WindowCmd::Resize(ResizeDirection::SouthEast)));
+        assert_eq!(parse_window_ipc_cmd("unknown"), None);
 
         let default_wv = resolve_webview_data_dir(None);
         assert_eq!(
